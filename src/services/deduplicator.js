@@ -1,5 +1,14 @@
 import { calculateHebrewSimilarity, tokenizeHebrew, getWordStems } from '../utils/textProcessor.js';
 
+function getTimestamp(dateStr) {
+  const ts = new Date(dateStr || 0).getTime();
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
+export function sortSourcesChronologically(sources) {
+  return [...sources].sort((a, b) => getTimestamp(a.pubDate) - getTimestamp(b.pubDate));
+}
+
 export class NewsDeduplicator {
   constructor(options = {}) {
     this.similarityThreshold = options.similarityThreshold || 0.30;
@@ -22,7 +31,7 @@ export class NewsDeduplicator {
     // חפיפת מילים משמעותיות
     const stems1 = getWordStems(tokenizeHebrew(item1.title));
     const stems2 = getWordStems(tokenizeHebrew(item2.title));
-    
+
     let sharedStems = 0;
     for (const s of stems1) {
       if (stems2.has(s)) sharedStems++;
@@ -50,12 +59,15 @@ export class NewsDeduplicator {
    * מקבל ידיעה חדשה ומאגר אשכולות אירועים קיים, ובודק האם לשייך לאשכול קיים או לפתוח אשכול חדש
    */
   processItem(existingClusters, newItem) {
-    const itemDate = new Date(newItem.pubDate || Date.now()).getTime();
+    const normalizedPubDate = newItem.pubDate && !Number.isNaN(new Date(newItem.pubDate).getTime())
+      ? new Date(newItem.pubDate).toISOString()
+      : new Date().toISOString();
+    const itemDate = new Date(normalizedPubDate).getTime();
 
     // 1. חיפוש באשכולות קיימים
     for (const cluster of existingClusters) {
       // בדיקת חלון זמן
-      const clusterFirstTime = new Date(cluster.firstReportedAt).getTime();
+      const clusterFirstTime = getTimestamp(cluster.firstReportedAt);
       const hoursDiff = Math.abs(itemDate - clusterFirstTime) / (1000 * 60 * 60);
 
       if (hoursDiff > this.timeWindowHours) {
@@ -90,14 +102,21 @@ export class NewsDeduplicator {
       }
 
       if (matchedCluster) {
-        // האירוע כבר הותרא בעבר! מצרפים את המקור הנוסף לאשכול הקיים
+        // האירוע כבר הותרא בעבר! מצרפים את המקור הנוסף ושומרים על סדר כרונולוגי (הראשון שדיווח ב-sources[0])
         cluster.sources.push({
           title: newItem.title,
           url: newItem.url,
           source: newItem.source,
           sourceId: newItem.sourceId,
-          pubDate: newItem.pubDate
+          pubDate: normalizedPubDate
         });
+        cluster.sources = sortSourcesChronologically(cluster.sources);
+
+        // אם המקור החדש הקדים את זמן הדיווח הראשון באשכול — מעדכנים את firstReportedAt
+        if (!clusterFirstTime || itemDate < clusterFirstTime) {
+          cluster.firstReportedAt = normalizedPubDate;
+        }
+
         cluster.lastUpdatedAt = new Date().toISOString();
         return { matched: true, cluster, isNew: false, alreadyRecorded: false };
       }
@@ -110,15 +129,15 @@ export class NewsDeduplicator {
       topicTitle: newItem.topicTitle,
       title: newItem.title,
       summary: newItem.summary || '',
-      firstReportedAt: newItem.pubDate || new Date().toISOString(),
-      lastUpdatedAt: newItem.pubDate || new Date().toISOString(),
+      firstReportedAt: normalizedPubDate,
+      lastUpdatedAt: normalizedPubDate,
       sources: [
         {
           title: newItem.title,
           url: newItem.url,
           source: newItem.source,
           sourceId: newItem.sourceId,
-          pubDate: newItem.pubDate
+          pubDate: normalizedPubDate
         }
       ],
       alertSent: true

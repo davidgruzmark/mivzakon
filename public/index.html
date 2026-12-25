@@ -1,11 +1,29 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl" class="dark">
+<html lang="he" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>מבזקון – התראות מבזקים חכמות ללא כפילויות</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    (function () {
+      var theme = 'dark';
+      try {
+        var stored = localStorage.getItem('mivzakon-theme');
+        if (stored === 'light' || stored === 'dark') {
+          theme = stored;
+        }
+      } catch (e) {}
+      document.documentElement.dataset.theme = theme;
+      var cs = document.querySelector('meta[name="color-scheme"]');
+      if (cs) cs.content = theme;
+      var tc = document.querySelector('meta[name="theme-color"]');
+      if (tc) tc.content = theme === 'light' ? '#f7f6f2' : '#0c0f14';
+    })();
+  </script>
+  <title>מבזקון | חדשות בזמן אמת בתחומי העניין שלך</title>
+  <meta name="description" content="חדשות בזמן אמת בתחומי העניין שלך מכל ערוצי החדשות המובילים ברגע הפרסום.">
+  <meta name="theme-color" content="#0c0f14">
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#1e3a8a">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,294 +31,348 @@
   <link rel="icon" type="image/png" href="/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Assistant', 'sans-serif'],
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    body {
-      font-family: 'Assistant', sans-serif;
-    }
-    @keyframes pulse-ring {
-      0% { transform: scale(0.95); opacity: 0.8; }
-      50% { transform: scale(1.15); opacity: 0.4; }
-      100% { transform: scale(0.95); opacity: 0.8; }
-    }
-    .pulse-ring {
-      animation: pulse-ring 2s infinite ease-in-out;
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen selection:bg-blue-600 selection:text-white pb-16">
+<body>
+  <a href="#feed-main" class="skip-link">דלג למבזקים</a>
 
-  <!-- ניווט עליון -->
-  <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur sticky top-0 z-40">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
-      
-      <!-- לוגו וכותרת -->
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-xl shadow-lg shadow-blue-500/25">
-          🔔
-        </div>
-        <div>
-          <h1 class="text-xl md:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-l from-white via-slate-200 to-blue-400">
-            מבזקון – התראות מבזקים חכמות
-          </h1>
-          <p class="text-xs text-slate-400">
-            התראה אחת בלבד לכל אירוע חדשותי – מאחד את כל ערוצי המבזקים בישראל
-          </p>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a href="/" class="brand-link" aria-label="מבזקון, דף הבית">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="2" y="2" width="24" height="24" rx="6" stroke="currentColor" stroke-width="1.75"/>
+              <path d="M9 19V11.5L14 15.5L19 11.5V19" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="14" cy="8.25" r="1.75" fill="var(--accent)"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <h1 class="brand-title">מבזקון</h1>
+            <span class="brand-tagline">חדשות בזמן אמת בתחומי העניין שלך</span>
+          </span>
+        </a>
+
+        <div id="liveStatusPill" class="status-pill" role="status" aria-live="polite" data-state="connecting">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="liveStatusText">מתחבר לעדכונים...</span>
         </div>
       </div>
 
-      <!-- כפתורי בקרה מהירה -->
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <button id="pollBtn" onclick="triggerManualPoll()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 text-xs px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow-sm">
-          <span id="pollIcon">🔄</span>
-          <span>סרוק כעת</span>
+      <nav class="header-actions" aria-label="פעולות מהירות">
+        <button id="themeToggleBtn" type="button" class="action-btn" aria-label="החלף למצב בהיר" title="החלף ערכת נושא">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span id="themeToggleLabel" class="action-label">בהיר</span>
         </button>
 
-        <button id="soundToggleBtn" onclick="toggleSound()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 text-xs px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow-sm">
-          <span id="soundIcon">🔊</span>
-          <span id="soundText">צליל פעיל</span>
+        <button id="sourcesBtn" type="button" class="action-btn" aria-label="מקורות חדשות">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 11a9 9 0 0 1 9 9"/>
+            <path d="M4 4a16 16 0 0 1 16 16"/>
+            <circle cx="5" cy="19" r="1.5"/>
+          </svg>
+          <span class="action-label">מקורות</span>
         </button>
 
-        <button onclick="openMobileModal()" class="bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow-sm">
-          <span>📱</span>
-          <span>חיבור מהסמארטפון</span>
+        <button id="soundToggleBtn" type="button" class="action-btn" aria-pressed="true" aria-label="השתק צליל התראה">
+          <svg id="soundOnIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="soundOffIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+          <span id="soundText" class="action-label">צליל</span>
         </button>
 
-        <button id="notifyBtn" onclick="toggleNotifications()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-2 shadow-lg shadow-blue-600/20">
-          <span id="notifyIcon">🔔</span>
-          <span id="notifyText">הפעל התראות דסקטופ</span>
+        <button id="notifyBtn" type="button" class="action-btn action-btn-accent" aria-label="הפעל התראות">
+          <svg id="notifyOnIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <svg id="notifyOffIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            <path d="M18.63 13A17.89 17.89 0 0 1 18 8"/>
+            <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/>
+            <path d="M18 8a6 6 0 0 0-9.33-5"/>
+            <line x1="1" y1="1" x2="23" y2="23"/>
+          </svg>
+          <span id="notifyText" class="action-label">התראות</span>
         </button>
-      </div>
 
+        <button id="mobileBtn" type="button" class="action-btn" aria-label="גישה מהנייד">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="2" width="12" height="20" rx="2"/>
+            <line x1="12" y1="18" x2="12.01" y2="18"/>
+          </svg>
+          <span class="action-label">נייד</span>
+        </button>
+
+        <button id="pollBtn" type="button" class="action-btn" aria-label="רענן מבזקים">
+          <svg id="pollIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/>
+            <polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+          <span class="action-label">רענן</span>
+        </button>
+      </nav>
     </div>
   </header>
 
-  <div class="max-w-6xl mx-auto px-4 pt-6 space-y-6">
-
-    <!-- סרגל סטטיסטיקה וניטור חי -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <div class="bg-slate-900/90 border border-slate-800/80 p-4 rounded-2xl">
-        <div class="text-xs text-slate-400 mb-1">אירועים ייחודיים</div>
-        <div id="statEventsCount" class="text-2xl font-bold text-white">0</div>
-        <div class="text-[11px] text-slate-500 mt-1">אשכולות עצמאיים</div>
-      </div>
-
-      <div class="bg-slate-900/90 border border-slate-800/80 p-4 rounded-2xl">
-        <div class="text-xs text-slate-400 mb-1">כפילויות שנמנעו 🛡️</div>
-        <div id="statDedupedCount" class="text-2xl font-bold text-emerald-400">0</div>
-        <div class="text-[11px] text-slate-500 mt-1">התראות ספאם שנחסכו</div>
-      </div>
-
-      <div class="bg-slate-900/90 border border-slate-800/80 p-4 rounded-2xl">
-        <div class="text-xs text-slate-400 mb-1">מבזקים שנסרקו</div>
-        <div id="statScannedCount" class="text-2xl font-bold text-blue-400">0</div>
-        <div class="text-[11px] text-slate-500 mt-1">מ-7 מקורות ישראליים</div>
-      </div>
-
-      <div class="bg-slate-900/90 border border-slate-800/80 p-4 rounded-2xl flex flex-col justify-between">
-        <div>
-          <div class="text-xs text-slate-400 mb-1">סטטוס ניטור בזמן אמת</div>
-          <div id="statusText" class="text-sm font-semibold text-emerald-400 flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-ring"></span> מנטר באופן רציף
-          </div>
+  <div class="container page-shell">
+    <section class="topics-section" aria-label="תחומי עניין">
+      <div class="topics-header">
+        <div class="topics-heading-group">
+          <h2 class="section-label">תחומי עניין</h2>
+          <span class="section-hint">לחץ על תחום להפעלה או השהיה</span>
         </div>
-        <div id="lastPollTimeText" class="text-[11px] text-slate-500 mt-2">סריקה אחרונה: טוען...</div>
-      </div>
-    </div>
-
-    <!-- כרטיסיית נושאי מעקב -->
-    <section class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-5 shadow-sm">
-      <div class="flex items-center justify-between mb-3.5">
-        <div class="flex items-center gap-2">
-          <span class="text-base">🎯</span>
-          <h2 class="text-base font-bold text-slate-200">נושאים במעקב</h2>
-          <span class="text-xs text-slate-500">(לחץ להפעלה / כיבוי של נושא)</span>
-        </div>
-        <button onclick="toggleTopicForm()" class="text-xs text-blue-400 hover:text-blue-300 font-medium transition flex items-center gap-1">
-          <span>➕</span> הוסף נושא חדש
+        <button id="toggleTopicFormBtn" type="button" class="text-btn" aria-expanded="false" aria-controls="addTopicForm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>הוסף תחום</span>
         </button>
       </div>
 
-      <!-- רשימת נושאים -->
-      <div id="topicsContainer" class="flex flex-wrap gap-2"></div>
+      <div id="topicsContainer" class="topics-list" role="list"></div>
 
-      <!-- טופס הוספת נושא (מוסתר כברירת מחדל) -->
-      <form id="addTopicForm" onsubmit="handleCreateTopic(event)" class="hidden mt-4 pt-4 border-t border-slate-800 flex flex-col sm:flex-row gap-2">
-        <input id="newTopicTitle" required placeholder="שם הנושא (למשל: סוריה או רעידת אדמה)" class="bg-slate-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm flex-1 outline-none focus:border-blue-500 text-slate-100 placeholder-slate-500">
-        <input id="newTopicKeywords" required placeholder="מילות מפתח מופרדות בפסיקים (דמשק, אסד, תקיפה)" class="bg-slate-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm flex-1 outline-none focus:border-blue-500 text-slate-100 placeholder-slate-500">
-        <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-5 py-2 rounded-xl transition">
-          שמור נושא
-        </button>
+      <form id="addTopicForm" class="add-topic-form hidden" novalidate>
+        <div class="form-field">
+          <label for="newTopicTitle" class="field-label">שם התחום</label>
+          <input id="newTopicTitle" type="text" required placeholder="למשל: איראן, סוריה או כלכלה" autocomplete="off">
+        </div>
+        <div class="form-field form-field-grow">
+          <label for="newTopicKeywords" class="field-label">מילות מפתח (מופרדות בפסיק)</label>
+          <input id="newTopicKeywords" type="text" required placeholder="טהרן, משמרות המהפכה, תקיפה" autocomplete="off">
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">שמור תחום</button>
+          <button id="cancelAddTopicBtn" type="button" class="btn-ghost">ביטול</button>
+        </div>
       </form>
     </section>
 
-    <!-- סרגל סינון וחיפוש -->
-    <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="flex items-center gap-3 w-full sm:w-auto flex-wrap">
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs text-slate-400 font-medium">סנן:</span>
-          <select id="filterTopicSelect" onchange="applyFilters()" class="bg-slate-900 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:border-blue-500">
-            <option value="all">כל הנושאים</option>
+    <section class="controls-bar" aria-label="סינון וחיפוש מבזקים">
+      <div class="controls-group">
+        <div class="control-item">
+          <label for="filterTopicSelect" class="control-label">תחום</label>
+          <select id="filterTopicSelect" class="control-select">
+            <option value="all">כל התחומים</option>
           </select>
         </div>
 
-        <div class="flex items-center gap-1.5">
-          <span class="text-xs text-slate-400 font-medium">מיון לפי זמן:</span>
-          <select id="sortOrderSelect" onchange="changeSortOrder()" class="bg-slate-900 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 outline-none focus:border-blue-500">
-            <option value="desc">⬇️ מהחדש לישן (ברירת מחדל)</option>
-            <option value="asc">⬆️ מהישן לחדש</option>
+        <div class="control-item">
+          <label for="sortOrderSelect" class="control-label">מיון</label>
+          <select id="sortOrderSelect" class="control-select">
+            <option value="desc">חדש לישן</option>
+            <option value="asc">ישן לחדש</option>
           </select>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <div class="relative flex-1 sm:w-64">
-          <input id="searchInput" oninput="applyFilters()" type="text" placeholder="חיפוש חופשי בידיעות..." class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 pl-8 text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-blue-500">
-          <span class="absolute left-2.5 top-2 text-slate-500 text-xs">🔍</span>
+      <div class="controls-group controls-search-group">
+        <div class="search-wrap">
+          <label for="searchInput" class="visually-hidden">חיפוש במבזקים</label>
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="searchInput" type="search" class="search-input" placeholder="חיפוש בכותרות ותקצירים..." autocomplete="off">
+          <button id="clearSearchBtn" type="button" class="search-clear hidden" aria-label="נקה חיפוש">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
         </div>
-        <button onclick="clearAllEvents()" title="נקה היסטוריית אירועים" class="bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-rose-400 text-xs px-2.5 py-1.5 rounded-xl transition">
-          🗑️ נקה
-        </button>
-      </div>
-    </div>
 
-    <!-- פיד האירועים המקובצים -->
-    <main>
-      <div id="eventsContainer" class="space-y-3.5">
-        <div class="text-center py-16 border border-dashed border-slate-800 rounded-2xl bg-slate-900/40">
-          <div class="text-3xl mb-2">📡</div>
-          <div class="text-slate-300 font-medium mb-1">טוען מבזקים ומנטר אתרים ישראליים...</div>
-          <div class="text-xs text-slate-500">מבזקים חדשים יופיעו כאן ויוקפצו בהתראה אחת בלבד.</div>
+        <button id="clearFeedBtn" type="button" class="btn-subtle-danger">נקה פיד</button>
+      </div>
+    </section>
+
+    <main id="feed-main" class="feed-main" tabindex="-1">
+      <div id="eventsContainer" class="feed-list" aria-live="polite" aria-busy="true">
+        <div class="skeleton-list" aria-label="טוען מבזקים">
+          <div class="skeleton-card">
+            <div class="skeleton-row">
+              <span class="skeleton-pill"></span>
+              <span class="skeleton-meta"></span>
+            </div>
+            <div class="skeleton-line skeleton-title"></div>
+            <div class="skeleton-line skeleton-body"></div>
+          </div>
+          <div class="skeleton-card">
+            <div class="skeleton-row">
+              <span class="skeleton-pill"></span>
+              <span class="skeleton-meta"></span>
+            </div>
+            <div class="skeleton-line skeleton-title"></div>
+            <div class="skeleton-line skeleton-body"></div>
+          </div>
+          <div class="skeleton-card">
+            <div class="skeleton-row">
+              <span class="skeleton-pill"></span>
+              <span class="skeleton-meta"></span>
+            </div>
+            <div class="skeleton-line skeleton-title"></div>
+            <div class="skeleton-line skeleton-body"></div>
+          </div>
         </div>
       </div>
     </main>
-
   </div>
 
-  <!-- מודל עריכת נושא ומילות מפתח -->
-  <div id="editTopicModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <span>✏️</span> עריכת נושא ומילות מפתח
-        </h3>
-        <button onclick="closeEditTopicModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
-      </div>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">מבזקון</span>
+      <span id="footerSourceCount" class="footer-meta">עדכוני חדשות בזמן אמת</span>
+    </div>
+  </footer>
 
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1.5">שם הנושא:</label>
-        <input id="editTopicTitle" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white outline-none focus:border-blue-500">
-      </div>
-
-      <div>
-        <div class="flex items-center justify-between mb-1.5">
-          <label class="block text-xs font-semibold text-slate-300">כל מילות המפתח המוגדרות כרגע:</label>
-          <span id="keywordCountBadge" class="text-[11px] text-blue-400 font-bold">0 מילים</span>
-        </div>
-        <p class="text-[11px] text-slate-500 mb-2">לחץ על ה-&times; ליד מילה כדי למחוק אותה, או הוסף מילות מפתח חדשות למטה.</p>
-        <div id="editKeywordsBadges" class="flex flex-wrap gap-1.5 p-3 bg-slate-950 border border-slate-800 rounded-xl min-h-[90px] max-h-48 overflow-y-auto"></div>
-      </div>
-
-      <div>
-        <label class="block text-xs font-semibold text-slate-300 mb-1.5">הוסף מילות מפתח נוספות:</label>
-        <div class="flex gap-2">
-          <input id="newKeywordInput" placeholder="הקלד מילה (או מספר מילים מופרדות בפסיקים) ולחץ Enter..." onkeydown="if(event.key === 'Enter'){ event.preventDefault(); addKeywordToEditModal(); }" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white outline-none focus:border-blue-500 placeholder-slate-500">
-          <button type="button" onclick="addKeywordToEditModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-3.5 py-2 rounded-xl transition font-medium">
-            הוסף
-          </button>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
-        <button type="button" onclick="closeEditTopicModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-4 py-2 rounded-xl transition">
-          ביטול
+  <!-- Edit Topic Dialog -->
+  <dialog id="editTopicDialog" closedby="any" aria-labelledby="editTopicDialogTitle">
+    <div class="dialog-panel">
+      <div class="dialog-header">
+        <h1 id="editTopicDialogTitle" class="dialog-title">עריכת תחום ומילות מפתח</h1>
+        <button type="button" class="dialog-close" data-close-dialog="editTopicDialog" aria-label="סגור חלון">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
         </button>
-        <button type="button" onclick="saveEditedTopic()" class="bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs px-4 py-2 rounded-xl transition shadow-lg shadow-blue-600/20">
-          שמור שינויים
-        </button>
+      </div>
+
+      <div class="dialog-body">
+        <div class="form-field">
+          <label for="editTopicTitle" class="field-label">שם התחום</label>
+          <input id="editTopicTitle" type="text" autofocus autocomplete="off">
+        </div>
+
+        <div class="form-field">
+          <div class="field-label-row">
+            <span class="field-label">מילות מפתח פעילות</span>
+            <span id="keywordCountBadge" class="keyword-count">0 מילים</span>
+          </div>
+          <div id="editKeywordsBadges" class="keywords-box" role="list"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="newKeywordInput" class="field-label">הוסף מילות מפתח</label>
+          <div class="inline-input-row">
+            <input id="newKeywordInput" type="text" placeholder="מילה או מספר מילים מופרדות בפסיק" autocomplete="off">
+            <button id="addKeywordBtn" type="button" class="btn-secondary">הוסף</button>
+          </div>
+        </div>
+
+        <p id="editTopicError" class="form-error hidden" role="alert"></p>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn-ghost" data-close-dialog="editTopicDialog">ביטול</button>
+        <button id="saveTopicBtn" type="button" class="btn-primary">שמור שינויים</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <!-- מודל חיבור מהסמארטפון -->
-  <div id="mobileModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <span>📱</span> פתיחת האפליקציה מהסמארטפון
-        </h3>
-        <button onclick="closeMobileModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+  <!-- News Sources Dialog -->
+  <dialog id="sourcesDialog" closedby="any" aria-labelledby="sourcesDialogTitle">
+    <div class="dialog-panel dialog-panel-wide">
+      <div class="dialog-header">
+        <div>
+          <h1 id="sourcesDialogTitle" class="dialog-title">מקורות חדשות</h1>
+          <p class="dialog-subtitle">בחר אילו ערוצי RSS וטלגרם ינוטרו עבור המבזקים שלך.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog="sourcesDialog" aria-label="סגור חלון">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
       </div>
 
-      <!-- שיטה 1: אותה רשת Wi-Fi -->
-      <div class="bg-slate-950/80 border border-slate-800 p-4 rounded-xl space-y-3">
-        <div class="flex items-center gap-2 text-sm font-semibold text-emerald-400">
-          <span>📶</span> אפשרות 1: כשהנייד מחובר לאותה רשת Wi-Fi ביתית
-        </div>
-        <p class="text-xs text-slate-400 leading-relaxed">
-          סרוק את קוד ה-QR עם מצלמת הסמארטפון או הקלד את הכתובת הבאה בדפדפן הנייד:
-        </p>
+      <div id="sourcesDialogBody" class="dialog-body sources-body">
+        <div class="sources-loading">טוען רשימת מקורות...</div>
+      </div>
 
-        <div class="flex flex-col sm:flex-row items-center gap-4 bg-slate-900 p-3 rounded-xl border border-slate-800">
-          <!-- QR Code Image -->
-          <div class="bg-white p-2 rounded-xl shadow-md flex-shrink-0">
-            <img id="mobileQrCode" src="" alt="QR Code" class="w-32 h-32 block">
-          </div>
+      <div class="dialog-footer">
+        <button type="button" class="btn-ghost" data-close-dialog="sourcesDialog" autofocus>סגור</button>
+      </div>
+    </div>
+  </dialog>
 
-          <div class="flex-1 w-full space-y-2 text-center sm:text-right">
-            <div class="text-[11px] text-slate-400">כתובת ישירה ברשת:</div>
-            <div id="mobileDirectUrl" class="text-sm font-mono font-bold text-blue-400 bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800 break-all select-all">
-              טוען כתובת...
+  <!-- Mobile Access Dialog -->
+  <dialog id="mobileDialog" closedby="any" aria-labelledby="mobileDialogTitle">
+    <div class="dialog-panel">
+      <div class="dialog-header">
+        <h1 id="mobileDialogTitle" class="dialog-title">גישה מהסמארטפון</h1>
+        <button type="button" class="dialog-close" data-close-dialog="mobileDialog" aria-label="סגור חלון">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dialog-body mobile-body">
+        <div class="mobile-block">
+          <h2 class="mobile-block-title">רשת Wi-Fi מקומית</h2>
+          <p class="mobile-block-desc">סרוק את קוד ה-QR במצלמת הנייד או פתח את הכתובת בדפדפן:</p>
+          <div class="mobile-qr-row">
+            <div class="qr-frame">
+              <img id="mobileQrCode" src="" alt="קוד QR לפתיחת מבזקון בנייד" width="128" height="128">
             </div>
-            <button onclick="copyMobileUrl()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition">
-              📋 העתק כתובת
-            </button>
+            <div class="mobile-url-col">
+              <code id="mobileDirectUrl" class="url-box" dir="ltr">טוען כתובת...</code>
+              <button id="copyMobileUrlBtn" type="button" class="btn-secondary">העתק כתובת</button>
+            </div>
           </div>
         </div>
+
+        <div class="mobile-block">
+          <h2 class="mobile-block-title">גישה מרחוק (HTTPS)</h2>
+          <p class="mobile-block-desc">לפתיחה מחוץ לרשת הביתית ולקבלת התראות Push בנייד, הרץ בטרמינל:</p>
+          <pre class="code-line" dir="ltr"><code>npm run tunnel</code></pre>
+        </div>
       </div>
 
-      <!-- שיטה 2: גישה מכל מקום בעולם -->
-      <div class="bg-slate-950/80 border border-slate-800 p-4 rounded-xl space-y-2">
-        <div class="flex items-center gap-2 text-sm font-semibold text-indigo-400">
-          <span>🌐</span> אפשרות 2: גישה מכל מקום בעולם (סלולרי 4G/5G ו-HTTPS)
-        </div>
-        <p class="text-xs text-slate-400 leading-relaxed">
-          כדי לגשת לאפליקציה גם מחוץ לבית ולקבל התראות Push בנייד, הרץ בטרמינל בתיקיית הפרויקט:
-        </p>
-        <div class="bg-slate-900 border border-slate-800 text-xs font-mono text-emerald-300 p-2.5 rounded-lg select-all text-left" dir="ltr">
-          npm run tunnel
-        </div>
-        <p class="text-[11px] text-slate-500">
-          הפקודה תיצור עבורך כתובת אינטרנט מאובטחת (<span dir="ltr">https://...localtunnel.me</span>) שניתן לפתוח מכל מכשיר בעולם!
-        </p>
-      </div>
-
-      <div class="flex items-center justify-between pt-3 border-t border-slate-800">
-        <button onclick="sendTestPushNotification()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 font-medium shadow-sm">
-          <span>🔔</span>
-          <span>שלח התראת בדיקה לסמארטפון</span>
-        </button>
-
-        <button onclick="closeMobileModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-4 py-2 rounded-xl transition">
-          סגור
-        </button>
+      <div class="dialog-footer dialog-footer-split">
+        <button id="sendTestPushBtn" type="button" class="btn-secondary">שלח התראת בדיקה</button>
+        <button type="button" class="btn-ghost" data-close-dialog="mobileDialog" autofocus>סגור</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <script src="/app.js"></script>
+  <!-- Confirm Destructive Action Dialog -->
+  <dialog id="confirmDialog" closedby="any" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
+    <form method="dialog" class="dialog-panel dialog-panel-sm">
+      <div class="dialog-header">
+        <h1 id="confirmDialogTitle" class="dialog-title">אישור פעולה</h1>
+      </div>
+      <div class="dialog-body">
+        <p id="confirmDialogMessage" class="confirm-message"></p>
+      </div>
+      <div class="dialog-footer">
+        <button type="submit" value="cancel" class="btn-ghost" autofocus>ביטול</button>
+        <button id="confirmDialogSubmit" type="submit" value="confirm" class="btn-danger">אישור</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Accessible Toast Region -->
+  <div id="toastRegion" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js" defer></script>
 </body>
 </html>

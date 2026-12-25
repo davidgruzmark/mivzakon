@@ -1,0 +1,9 @@
+node_modules
+.git
+data/*.db
+data/*.db-*
+.env
+test
+helm
+Jenkinsfile
+README.md

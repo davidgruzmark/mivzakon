@@ -289,4 +289,56 @@ const deduplicator = new NewsDeduplicator({ similarityThreshold: 0.30, timeWindo
   console.log('✅ בדיקה 8 עברה: סיווג לפי ציון ואיחוד כותרות בהטיות שונות בעברית');
 }
 
-console.log('\n🎉 כל 8 בדיקות היחידה עברו בהצלחה מושלמת!');
+// בדיקה 9: שמירה על סדר כרונולוגי של מקורות (הראשון שדיווח תמיד ב-sources[0]) ועדכון firstReportedAt
+{
+  const now = Date.now();
+  const tLate = new Date(now - 5 * 60 * 1000).toISOString();      // לפני 5 דקות
+  const tEarliest = new Date(now - 15 * 60 * 1000).toISOString(); // לפני 15 דקות (הראשון שדיווח)
+  const tMiddle = new Date(now - 10 * 60 * 1000).toISOString();   // לפני 10 דקות
+
+  const clusters = [];
+  // קליטת הדיווח המאוחר יותר קודם
+  const r1 = deduplicator.processItem(clusters, {
+    title: 'יירוט טיל בליסטי ששוגר מתימן לעבר אילת והערבה',
+    summary: 'דובר צה"ל מאשר יירוט מוצלח מעל ים סוף',
+    url: 'https://www.ynet.co.il/flashes/901',
+    source: 'Ynet מבזקים',
+    sourceId: 'ynet_flashes',
+    topicId: 'yemen',
+    pubDate: tLate
+  });
+  clusters.push(r1.cluster);
+
+  // קליטת הדיווח המוקדם ביותר לאחר מכן
+  const r2 = deduplicator.processItem(clusters, {
+    title: 'ראשוני: יירוט טיל בליסטי ששוגר מתימן לעבר אילת',
+    summary: 'מערכת ההגנה האווירית יירטה טיל מתימן',
+    url: 'https://t.me/N12chat/902',
+    source: 'N12 צ\'אט הכתבים (טלגרם)',
+    sourceId: 'n12_telegram',
+    topicId: 'yemen',
+    pubDate: tEarliest
+  });
+
+  // קליטת דיווח אמצעי
+  const r3 = deduplicator.processItem(clusters, {
+    title: 'דיווח: טיל בליסטי מתימן יורט באזור אילת',
+    summary: 'אין נפגעים באירוע',
+    url: 'https://rss.walla.co.il/item/903',
+    source: 'וואלה מבזקים',
+    sourceId: 'walla_flashes',
+    topicId: 'yemen',
+    pubDate: tMiddle
+  });
+
+  assert.strictEqual(r2.isNew, false, 'הדיווח המוקדם צריך להתאחד לאותו אשכול');
+  assert.strictEqual(r3.isNew, false, 'הדיווח האמצעי צריך להתאחד לאותו אשכול');
+  assert.strictEqual(r3.cluster.sources.length, 3, 'האשכול צריך להכיל 3 מקורות');
+  assert.strictEqual(r3.cluster.sources[0].sourceId, 'n12_telegram', 'sources[0] חייב להיות המקור שדיווח ראשון כרונולוגית');
+  assert.strictEqual(r3.cluster.sources[1].sourceId, 'walla_flashes', 'sources[1] חייב להיות המקור השני כרונולוגית');
+  assert.strictEqual(r3.cluster.sources[2].sourceId, 'ynet_flashes', 'sources[2] חייב להיות המקור השלישי כרונולוגית');
+  assert.strictEqual(r3.cluster.firstReportedAt, tEarliest, 'firstReportedAt חייב להתעדכן לזמן הדיווח המוקדם ביותר');
+  console.log('✅ בדיקה 9 עברה: סדר כרונולוגי של מקורות (הראשון שדיווח ב-sources[0]) ועדכון firstReportedAt');
+}
+
+console.log('\n🎉 כל 9 בדיקות היחידה עברו בהצלחה מושלמת!');

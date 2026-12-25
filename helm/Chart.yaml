@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mivzakon
+description: Production-grade Helm chart for Mivzakon news aggregator on Kubernetes and OpenShift 4
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

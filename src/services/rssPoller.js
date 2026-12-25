@@ -2,7 +2,7 @@ import Parser from 'rss-parser';
 import zlib from 'zlib';
 import { ISRAELI_NEWS_SOURCES } from '../config/sources.js';
 import { storage } from './storage.js';
-import { NewsDeduplicator } from './deduplicator.js';
+import { NewsDeduplicator, sortSourcesChronologically } from './deduplicator.js';
 import { notifier } from './notifier.js';
 import {
   stripAndDecodeHtml,
@@ -15,6 +15,13 @@ import { aiClassifier } from './aiClassifier.js';
 const SECURITY_TOPIC_IDS = new Set(['security_attacks', 'lebanon', 'yemen', 'hostages']);
 const SECURITY_NOISE_REGEX = /(בורסה|וול סטריט|דאו ג'ונס|נאסד"ק|מניית|ענני עדשה|צלחת מעופפת)/;
 const METAPHOR_NOISE_REGEX = /(הפגישה עם נתניהו - פיגוע|פיגוע פוליטי|פיגוע כלכלי|פיגוע תדמיתי)/;
+const PER_SOURCE_TIMEOUT_MS = 8000;
+
+function toValidIsoDate(rawDate) {
+  if (!rawDate) return new Date().toISOString();
+  const parsed = new Date(rawDate);
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+}
 
 export class RssPoller {
   constructor() {
@@ -23,7 +30,7 @@ export class RssPoller {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
         'Accept': 'application/rss+xml, application/xml, text/xml, */*'
       },
-      timeout: 10000
+      timeout: PER_SOURCE_TIMEOUT_MS
     });
 
     this.settings = storage.getSettings();
@@ -45,14 +52,20 @@ export class RssPoller {
     };
   }
 
+  getDisabledSourcesSet() {
+    const settings = storage.getSettings();
+    const disabled = Array.isArray(settings.disabledSources) ? settings.disabledSources : [];
+    return new Set(disabled);
+  }
+
   start() {
     this.settings = storage.getSettings();
     this.revalidateExistingClusters();
 
     const intervalSec = this.settings.pollIntervalSeconds || 20;
     const aiMode = aiClassifier.isEnabled() ? ' + אימות Gemini AI' : '';
-    console.log(`[RssPoller] מפעיל סורק מבזקים מהיר (כל ${intervalSec} שניות) הכולל RSS וטלגרם${aiMode}...`);
-    
+    console.log(`[RssPoller] מפעיל סורק מבזקים מהיר במקביל (כל ${intervalSec} שניות) הכולל RSS וטלגרם${aiMode}...`);
+
     this.pollAll();
 
     this.timer = setInterval(() => {
@@ -67,31 +80,27 @@ export class RssPoller {
     }
   }
 
-  async fetchAndParseFeed(url) {
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
-          'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-          'Accept-Encoding': 'gzip, deflate, br'
-        },
-        signal: AbortSignal.timeout(10000)
-      });
+  async fetchAndParseFeed(url, timeoutMs = PER_SOURCE_TIMEOUT_MS) {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+        'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+        'Accept-Encoding': 'gzip, deflate, br'
+      },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
 
-      if (!res.ok) {
-        throw new Error(`Status code ${res.status}`);
-      }
-
-      const buf = Buffer.from(await res.arrayBuffer());
-      // בדיקה אם השרת החזיר gzip גולמי גם אם הכותרת חסרה
-      const xmlText = (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b)
-        ? zlib.gunzipSync(buf).toString('utf8')
-        : buf.toString('utf8');
-
-      return await this.parser.parseString(xmlText);
-    } catch (fetchErr) {
-      return await this.parser.parseURL(url);
+    if (!res.ok) {
+      throw new Error(`Status code ${res.status}`);
     }
+
+    const buf = Buffer.from(await res.arrayBuffer());
+    // בדיקה אם השרת החזיר gzip גולמי גם אם הכותרת חסרה
+    const xmlText = (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b)
+      ? zlib.gunzipSync(buf).toString('utf8')
+      : buf.toString('utf8');
+
+    return await this.parser.parseString(xmlText);
   }
 
   matchTopic(item, activeTopics) {
@@ -154,7 +163,7 @@ export class RssPoller {
         reclassifiedCount++;
       }
 
-      // סינון מקורות כפולים מאותו אתר+כותרת בתוך אותו אשכול
+      // סינון מקורות כפולים מאותו אתר+כותרת בתוך אותו אשכול ומיון כרונולוגי
       const uniqueSources = [];
       for (const src of cluster.sources || []) {
         const dup = uniqueSources.some(
@@ -163,11 +172,19 @@ export class RssPoller {
         if (!dup) uniqueSources.push(src);
       }
 
+      const sortedSources = sortSourcesChronologically(uniqueSources);
+      const earliestSourceDate = sortedSources[0]?.pubDate;
+      const candidateFirstReported =
+        earliestSourceDate && new Date(earliestSourceDate).getTime() < new Date(cluster.firstReportedAt).getTime()
+          ? earliestSourceDate
+          : cluster.firstReportedAt;
+
       const candidate = {
         ...cluster,
         topicId: matchedTopic.id,
         topicTitle: matchedTopic.title,
-        sources: uniqueSources
+        firstReportedAt: candidateFirstReported,
+        sources: sortedSources
       };
 
       // בדיקה אם קיים כבר אשכול זהה שאפשר לאחד אליו
@@ -184,6 +201,10 @@ export class RssPoller {
               ts => ts.url === s.url || (ts.sourceId && s.sourceId && ts.sourceId === s.sourceId && ts.title === s.title)
             );
             if (!exists) target.sources.push(s);
+          }
+          target.sources = sortSourcesChronologically(target.sources);
+          if (target.sources[0]?.pubDate && new Date(target.sources[0].pubDate).getTime() < new Date(target.firstReportedAt).getTime()) {
+            target.firstReportedAt = target.sources[0].pubDate;
           }
           target.lastUpdatedAt = candidate.lastUpdatedAt > target.lastUpdatedAt ? candidate.lastUpdatedAt : target.lastUpdatedAt;
           storage.saveClusters([target]);
@@ -256,7 +277,7 @@ export class RssPoller {
       });
 
       if (clusters.length > 400) {
-        clusters = clusters.slice(0, 400);
+        clusters.length = 400;
       }
 
       storage.saveClusters([result.cluster]);
@@ -276,116 +297,134 @@ export class RssPoller {
     }
   }
 
+  async fetchTelegramSource(tg) {
+    try {
+      const tgItems = await telegramPoller.fetchChannel(tg.channel, PER_SOURCE_TIMEOUT_MS);
+      this.sourcesHealth[tg.id] = {
+        status: 'ok',
+        name: tg.name,
+        lastChecked: new Date().toISOString(),
+        itemCount: tgItems.length,
+        error: null
+      };
+
+      return tgItems.map(item => ({
+        title: item.title,
+        summary: item.summary,
+        url: item.url,
+        source: tg.name,
+        sourceId: tg.id,
+        pubDate: toValidIsoDate(item.pubDate)
+      }));
+    } catch (tgErr) {
+      this.sourcesHealth[tg.id] = {
+        status: 'error',
+        name: tg.name,
+        lastChecked: new Date().toISOString(),
+        itemCount: 0,
+        error: tgErr.message
+      };
+      return [];
+    }
+  }
+
+  async fetchRssSource(source) {
+    try {
+      const feed = await this.fetchAndParseFeed(source.url, PER_SOURCE_TIMEOUT_MS);
+      const rawItems = (feed.items || []).slice(0, 20);
+      this.sourcesHealth[source.id] = {
+        status: 'ok',
+        name: source.name,
+        lastChecked: new Date().toISOString(),
+        itemCount: feed.items ? feed.items.length : 0,
+        error: null
+      };
+
+      const normalized = [];
+      for (const rawItem of rawItems) {
+        let cleanTitle = stripAndDecodeHtml(rawItem.title || '');
+        let cleanSummary = stripAndDecodeHtml(rawItem.contentSnippet || rawItem.content || rawItem.description || '');
+
+        if (!cleanTitle) continue;
+
+        // ניקוי סיומת שם האתר וכותרות לא קשורות מתוך תיאור של Google News
+        if (source.id === 'google_news_il') {
+          cleanTitle = cleanTitle.replace(/\s+-\s+[^-]+$/, '').trim();
+          cleanSummary = '';
+        }
+
+        normalized.push({
+          title: cleanTitle,
+          summary: cleanSummary,
+          url: rawItem.link || rawItem.guid,
+          source: source.name,
+          sourceId: source.id,
+          pubDate: toValidIsoDate(rawItem.pubDate || rawItem.isoDate)
+        });
+      }
+
+      return normalized;
+    } catch (sourceErr) {
+      this.sourcesHealth[source.id] = {
+        status: 'error',
+        name: source.name,
+        lastChecked: new Date().toISOString(),
+        itemCount: 0,
+        error: sourceErr.message
+      };
+      return [];
+    }
+  }
+
   async pollAll() {
     if (this.isPolling) return;
     this.isPolling = true;
 
     try {
+      this.settings = storage.getSettings();
       const retentionHours = this.settings.retentionHours || 48;
       storage.pruneOldClusters(retentionHours);
 
+      const disabledSources = this.getDisabledSourcesSet();
       const activeTopics = storage.getTopics().filter(t => t.enabled);
-      let clusters = storage.getClusters();
+      const clusters = storage.getClusters();
       let newAlertsThisRun = 0;
       let dedupedThisRun = 0;
       let itemsCheckedThisRun = 0;
 
-      notifier.notifyStatus({ isScanning: true, message: 'סורק מבזקים וטלגרם כעת...' });
+      notifier.notifyStatus({ isScanning: true, message: 'סורק מבזקים וטלגרם במקביל כעת...' });
 
-      // 1. סריקת ערוצי טלגרם רשמיים למבזקים מהירים ראשוניים
-      for (const tg of TELEGRAM_CHANNELS) {
-        if (!tg.enabled) continue;
-        try {
-          const tgItems = await telegramPoller.fetchChannel(tg.channel);
-          this.sourcesHealth[tg.id] = {
-            status: 'ok',
-            name: tg.name,
-            lastChecked: new Date().toISOString(),
-            itemCount: tgItems.length
-          };
+      const activeTelegram = TELEGRAM_CHANNELS.filter(tg => tg.enabled && !disabledSources.has(tg.id));
+      const activeRss = ISRAELI_NEWS_SOURCES.filter(src => src.enabled && !disabledSources.has(src.id));
 
-          for (const item of tgItems) {
-            itemsCheckedThisRun++;
-            const normalizedItem = {
-              title: item.title,
-              summary: item.summary,
-              url: item.url,
-              source: tg.name,
-              sourceId: tg.id,
-              pubDate: item.pubDate
-            };
-            await this.handleIngestedItem(
-              normalizedItem,
-              clusters,
-              activeTopics,
-              () => newAlertsThisRun++,
-              () => dedupedThisRun++
-            );
-          }
-        } catch (tgErr) {
-          this.sourcesHealth[tg.id] = {
-            status: 'error',
-            name: tg.name,
-            lastChecked: new Date().toISOString(),
-            error: tgErr.message
-          };
+      // סריקה מקבילית של כל ערוצי הטלגרם ואתרי ה-RSS בבת אחת (Promise.allSettled)
+      const fetchPromises = [
+        ...activeTelegram.map(tg => this.fetchTelegramSource(tg)),
+        ...activeRss.map(src => this.fetchRssSource(src))
+      ];
+
+      const settledResults = await Promise.allSettled(fetchPromises);
+      const fetchedItems = [];
+
+      for (const result of settledResults) {
+        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+          fetchedItems.push(...result.value);
         }
       }
 
-      // 2. סריקת אתרי החדשות המובילים (RSS)
-      for (const source of ISRAELI_NEWS_SOURCES) {
-        if (!source.enabled) continue;
+      // מיון כרונולוגי עולה לפי זמן פרסום כדי שהמקור שדיווח ראשון ייקלט ראשון
+      fetchedItems.sort((a, b) => new Date(a.pubDate).getTime() - new Date(b.pubDate).getTime());
 
-        try {
-          const feed = await this.fetchAndParseFeed(source.url);
-          this.sourcesHealth[source.id] = {
-            status: 'ok',
-            name: source.name,
-            lastChecked: new Date().toISOString(),
-            itemCount: feed.items ? feed.items.length : 0
-          };
-
-          const items = (feed.items || []).slice(0, 20);
-
-          for (const rawItem of items) {
-            itemsCheckedThisRun++;
-
-            let cleanTitle = stripAndDecodeHtml(rawItem.title || '');
-            let cleanSummary = stripAndDecodeHtml(rawItem.contentSnippet || rawItem.content || rawItem.description || '');
-
-            if (!cleanTitle) continue;
-
-            // ניקוי סיומת שם האתר וכותרות לא קשורות מתוך תיאור של Google News
-            if (source.id === 'google_news_il') {
-              cleanTitle = cleanTitle.replace(/\s+-\s+[^-]+$/, '').trim();
-              cleanSummary = '';
-            }
-
-            const normalizedItem = {
-              title: cleanTitle,
-              summary: cleanSummary,
-              url: rawItem.link || rawItem.guid,
-              source: source.name,
-              sourceId: source.id,
-              pubDate: rawItem.pubDate ? new Date(rawItem.pubDate).toISOString() : new Date().toISOString()
-            };
-
-            await this.handleIngestedItem(
-              normalizedItem,
-              clusters,
-              activeTopics,
-              () => newAlertsThisRun++,
-              () => dedupedThisRun++
-            );
-          }
-        } catch (sourceErr) {
-          this.sourcesHealth[source.id] = {
-            status: 'error',
-            name: source.name,
-            lastChecked: new Date().toISOString(),
-            error: sourceErr.message
-          };
-        }
+      // קליטה סדרתית בטוחה למנוע ה-Deduplication ולמסד הנתונים (ללא race conditions)
+      for (const normalizedItem of fetchedItems) {
+        itemsCheckedThisRun++;
+        await this.handleIngestedItem(
+          normalizedItem,
+          clusters,
+          activeTopics,
+          () => newAlertsThisRun++,
+          () => dedupedThisRun++
+        );
       }
 
       this.stats.lastPollTime = new Date().toISOString();
@@ -400,7 +439,6 @@ export class RssPoller {
         dedupedThisRun,
         sourcesHealth: this.sourcesHealth
       });
-
     } catch (err) {
       console.error('[RssPoller] שגיאה כללית בסריקה:', err);
     } finally {
