@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --env-file-if-exists=.env.local --env-file-if-exists=.env server.js",
     "tunnel": "npx --yes localtunnel --port 3000",
     "test": "node test/deduplicator.test.js"
   },
@@ -13,6 +13,8 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32",
     "cors": "^2.8.6",
     "express": "^5.2.1",
     "pg": "^8.23.1",
