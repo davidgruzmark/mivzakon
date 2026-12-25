@@ -302,11 +302,27 @@ select:disabled {
   transform: rotate(-6deg) scale(1.06);
 }
 
-.bell-logo-img {
+.bell-logo-img,
+.bell-logo-svg {
   display: block;
   width: 28px;
   height: 28px;
   object-fit: contain;
+}
+
+.bell-logo-svg .bell-core {
+  fill: currentColor;
+  transition: fill 180ms ease;
+}
+
+.bell-logo-svg .bell-signal {
+  fill: var(--accent);
+  transition: fill 180ms ease;
+}
+
+.bell-logo-svg .bell-wave {
+  stroke: var(--accent);
+  transition: stroke 180ms ease;
 }
 
 .brand-title {
@@ -2251,29 +2267,70 @@ dialog::backdrop {
   }
 }
 
-/* Mobile Responsiveness (R-03: 44px tap targets, zero horizontal overflow at 375px) */
+/* Mobile Responsiveness (zero horizontal overflow, compact breathing room) */
 @media (max-width: 640px) {
   .container {
     padding-inline: 14px;
   }
 
   .header-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     padding-block: 10px;
-    gap: 10px;
+    gap: 8px;
   }
 
   .brand-group {
-    width: 100%;
-    justify-content: space-between;
+    width: auto;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 1.15rem;
+  }
+
+  .status-pill {
+    padding: 2px 7px;
+    font-size: 0.7rem;
+    gap: 4px;
+  }
+
+  .header-actions {
+    order: 1;
+    width: auto;
+    flex-wrap: nowrap;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .header-actions .action-label {
+    display: none;
+  }
+
+  .action-btn {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 6px;
+    flex: 0 0 auto;
+  }
+
+  .action-btn-icon {
+    flex: 0 0 34px;
   }
 
   .header-search-wrap {
     order: 2;
+    width: 100%;
+    flex-basis: 100%;
+    max-width: none;
   }
 
   .search-input {
-    min-height: 44px;
-    font-size: 0.9375rem;
+    min-height: 38px;
+    font-size: 0.875rem;
   }
 
   .search-kbd {
@@ -2281,30 +2338,8 @@ dialog::backdrop {
   }
 
   .search-clear {
-    width: 36px;
-    height: 36px;
-  }
-
-  .header-actions {
-    order: 3;
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .action-btn {
-    min-height: 44px;
-    min-width: 44px;
-    padding: 8px 10px;
-    flex: 1 1 auto;
-  }
-
-  .action-btn-icon {
-    flex: 0 0 44px;
-  }
-
-  .action-label {
-    font-size: 0.78rem;
+    width: 32px;
+    height: 32px;
   }
 
   .topic-rail-inner {
