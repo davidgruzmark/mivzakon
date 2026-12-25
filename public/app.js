@@ -207,7 +207,7 @@ function applyTheme(theme, persist = false) {
   if (cs) cs.content = next;
 
   const tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.content = next === 'light' ? '#f7f6f2' : '#0c0f14';
+  if (tc) tc.content = next === 'light' ? '#f8f7f4' : '#0f141c';
 
   const btn = document.getElementById('themeToggleBtn');
   const label = document.getElementById('themeToggleLabel');
@@ -215,6 +215,11 @@ function applyTheme(theme, persist = false) {
     const isDark = next === 'dark';
     label.textContent = isDark ? 'בהיר' : 'כהה';
     btn.setAttribute('aria-label', isDark ? 'החלף למצב בהיר' : 'החלף למצב כהה');
+  }
+
+  const sidebarThemeLabel = document.getElementById('sidebarThemeLabel');
+  if (sidebarThemeLabel) {
+    sidebarThemeLabel.textContent = next === 'dark' ? 'כהה' : 'בהיר';
   }
 
   if (persist) {
@@ -323,7 +328,11 @@ function renderLiveStatus() {
   if (state.sseState === 'live') {
     pill.dataset.state = 'live';
     const updated = state.lastPollTime ? formatExactTime(state.lastPollTime) : '';
-    text.textContent = updated ? `חי · ${updated}` : 'חי';
+    text.textContent = updated ? `מעודכן ${updated}` : 'מחובר';
+    const sidebarStatus = document.getElementById('sidebarStatusText');
+    if (sidebarStatus) {
+      sidebarStatus.textContent = updated ? `מעודכן ${updated}` : 'סנכרון פעיל בזמן אמת';
+    }
     return;
   }
 
@@ -408,6 +417,9 @@ function toggleSound() {
   if (offIcon) offIcon.classList.toggle('hidden', state.soundEnabled);
   if (text) text.textContent = state.soundEnabled ? 'צליל פעיל' : 'צליל מושתק';
 
+  const sidebarSound = document.getElementById('sidebarSoundLabel');
+  if (sidebarSound) sidebarSound.textContent = state.soundEnabled ? 'פעיל' : 'מושתק';
+
   if (state.soundEnabled) playChime();
 }
 
@@ -476,6 +488,11 @@ function updateNotifyButtonUI(permission) {
     if (onIcon) onIcon.classList.remove('hidden');
     if (offIcon) offIcon.classList.add('hidden');
   }
+
+  const sidebarNotify = document.getElementById('sidebarNotifyLabel');
+  if (sidebarNotify) {
+    sidebarNotify.textContent = permission === 'granted' ? 'פעיל' : (permission === 'denied' ? 'חסום' : 'הפעל');
+  }
 }
 
 function toggleNotifications() {
@@ -521,12 +538,12 @@ function renderTopicRail() {
   const rail = document.getElementById('topicFilterRail');
   if (!rail) return;
 
-  const enabledTopics = state.topics.filter((t) => t.enabled);
+  const allTopics = state.topics;
 
   if (
     state.filterTopic !== 'all' &&
     state.filterTopic !== 'saved' &&
-    !enabledTopics.some((t) => t.id === state.filterTopic)
+    !allTopics.some((t) => t.id === state.filterTopic)
   ) {
     state.filterTopic = 'all';
   }
@@ -539,41 +556,115 @@ function renderTopicRail() {
   const pills = [];
 
   pills.push(`
-    <button type="button" class="rail-pill${allActive ? ' is-active' : ''}" data-filter-topic="all" aria-pressed="${allActive}">
-      <span>הכל</span>
-    </button>
+    <div class="rail-pill${allActive ? ' is-active' : ''}">
+      <button type="button" class="rail-pill-btn" data-filter-topic="all" aria-pressed="${allActive}">
+        <span>הכל</span>
+      </button>
+    </div>
   `);
 
-  for (const topic of enabledTopics) {
+  for (const topic of allTopics) {
     const colorKey = resolveTopicColorKey(topic);
     const safeId = escapeHtml(topic.id);
     const safeTitle = escapeHtml(topic.title);
     const isActive = state.filterTopic === topic.id;
+    const isDisabled = !topic.enabled;
 
     pills.push(`
-      <button type="button" class="rail-pill has-topic-color topic-color-${colorKey}${isActive ? ' is-active' : ''}" data-filter-topic="${safeId}" aria-pressed="${isActive}">
-        <span class="rail-pill-dot" aria-hidden="true"></span>
-        <span>${safeTitle}</span>
-      </button>
+      <div class="rail-pill has-topic-color topic-color-${colorKey}${isActive ? ' is-active' : ''}${isDisabled ? ' is-disabled' : ''}">
+        <button type="button" class="rail-pill-btn" data-filter-topic="${safeId}" aria-pressed="${isActive}" title="${safeTitle}${isDisabled ? ' (מושבת - לחץ על החץ להפעלה)' : ''}">
+          <span class="rail-pill-dot" aria-hidden="true"></span>
+          <span class="rail-pill-title">${safeTitle}</span>
+        </button>
+        <button type="button" class="topic-chevron-btn" data-topic-menu-id="${safeId}" aria-label="אפשרויות עבור ${safeTitle}" aria-haspopup="true" aria-expanded="false" title="אפשרויות תחום">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+      </div>
     `);
   }
 
   pills.push(`
-    <button type="button" class="rail-pill${savedActive ? ' is-active' : ''}" data-filter-topic="saved" aria-pressed="${savedActive}">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="${savedActive ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-      </svg>
-      <span>${escapeHtml(savedLabel)}</span>
-    </button>
+    <div class="rail-pill${savedActive ? ' is-active' : ''}">
+      <button type="button" class="rail-pill-btn" data-filter-topic="saved" aria-pressed="${savedActive}">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="${savedActive ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>${escapeHtml(savedLabel)}</span>
+      </button>
+    </div>
   `);
 
   rail.innerHTML = pills.join('');
+  renderSidebarTopics();
+}
+
+function renderSidebarTopics() {
+  const list = document.getElementById('sidebarTopicsList');
+  if (!list) return;
+
+  const allActive = state.filterTopic === 'all';
+  const savedActive = state.filterTopic === 'saved';
+  const savedCount = getActiveBookmarkCount();
+
+  const items = [];
+
+  items.push(`
+    <div class="sidebar-topic-item${allActive ? ' is-active' : ''}" role="listitem">
+      <button type="button" class="sidebar-topic-btn" data-filter-topic="all" aria-pressed="${allActive}">
+        <span class="sidebar-topic-dot" style="background-color: var(--text-meta)" aria-hidden="true"></span>
+        <span class="sidebar-topic-label">כל המבזקים</span>
+      </button>
+    </div>
+  `);
+
+  items.push(`
+    <div class="sidebar-topic-item${savedActive ? ' is-active' : ''}" role="listitem">
+      <button type="button" class="sidebar-topic-btn" data-filter-topic="saved" aria-pressed="${savedActive}">
+        <span class="sidebar-topic-dot" style="background-color: var(--accent)" aria-hidden="true"></span>
+        <span class="sidebar-topic-label">שמורים</span>
+        ${savedCount > 0 ? `<span class="sidebar-topic-count">(${savedCount})</span>` : ''}
+      </button>
+    </div>
+  `);
+
+  for (const topic of state.topics) {
+    const colorKey = resolveTopicColorKey(topic);
+    const safeId = escapeHtml(topic.id);
+    const safeTitle = escapeHtml(topic.title);
+    const isActive = state.filterTopic === topic.id;
+    const isDisabled = !topic.enabled;
+    const kwCount = Array.isArray(topic.keywords) ? topic.keywords.length : 0;
+
+    items.push(`
+      <div class="sidebar-topic-item topic-color-${colorKey}${isActive ? ' is-active' : ''}${isDisabled ? ' is-disabled' : ''}" role="listitem">
+        <button type="button" class="sidebar-topic-btn" data-filter-topic="${safeId}" aria-pressed="${isActive}" title="${safeTitle}${isDisabled ? ' (מושבת)' : ''}">
+          <span class="sidebar-topic-dot" aria-hidden="true"></span>
+          <span class="sidebar-topic-label">${safeTitle}</span>
+          ${isDisabled ? '<span class="sidebar-topic-muted-tag">מושבת</span>' : `<span class="sidebar-topic-count">${kwCount}</span>`}
+        </button>
+        <button type="button" class="topic-chevron-btn" data-topic-menu-id="${safeId}" aria-label="אפשרויות עבור ${safeTitle}" aria-haspopup="true" aria-expanded="false" title="אפשרויות תחום">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+      </div>
+    `);
+  }
+
+  list.innerHTML = items.join('');
 }
 
 function updateSortButtonUI() {
+  const text = state.sortOrder === 'desc' ? 'חדש לישן' : 'ישן לחדש';
   const label = document.getElementById('sortToggleLabel');
   if (label) {
-    label.textContent = state.sortOrder === 'desc' ? 'חדש לישן' : 'ישן לחדש';
+    label.textContent = text;
+  }
+  const sidebarSort = document.getElementById('sidebarSortLabel');
+  if (sidebarSort) {
+    sidebarSort.textContent = text;
   }
 }
 
@@ -972,6 +1063,10 @@ function updateFooterSourceCount() {
   if (Array.isArray(state.sources) && state.sources.length > 0) {
     const activeCount = state.sources.filter((s) => s.enabled !== false).length;
     el.textContent = `מנטר ${activeCount} מקורות חדשות בזמן אמת`;
+    const badge = document.getElementById('sidebarSourceBadge');
+    if (badge) badge.textContent = String(activeCount);
+    const meta = document.getElementById('sidebarMetaDetails');
+    if (meta) meta.textContent = `${activeCount} מקורות RSS וטלגרם`;
   }
 }
 
@@ -1203,11 +1298,16 @@ function renderEvents() {
   let filtered = state.events.slice();
   const isSavedView = state.filterTopic === 'saved';
   const hasActiveFilter = state.filterTopic !== 'all' || state.searchQuery.length > 0;
+  const disabledTopicIds = new Set(state.topics.filter((t) => !t.enabled).map((t) => t.id));
+  const isSelectedTopicDisabled = state.filterTopic !== 'all' && disabledTopicIds.has(state.filterTopic);
 
   if (isSavedView) {
     filtered = filtered.filter((e) => state.bookmarks.has(e.id));
   } else if (state.filterTopic !== 'all') {
     filtered = filtered.filter((e) => e.topicId === state.filterTopic);
+  } else {
+    // In 'all' view, hide events belonging to disabled topics
+    filtered = filtered.filter((e) => !disabledTopicIds.has(e.topicId));
   }
 
   if (state.searchQuery) {
@@ -1225,6 +1325,16 @@ function renderEvents() {
     return state.sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
   });
 
+  const disabledBannerMarkup = isSelectedTopicDisabled
+    ? `
+      <div class="topic-disabled-notice" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+        <span>תחום זה מושבת כעת והתראותיו מושתקות.</span>
+        <button type="button" class="btn-enable-topic" data-action="enable-topic" data-id="${escapeHtml(state.filterTopic)}">הפעל מחדש</button>
+      </div>
+    `
+    : '';
+
   if (filtered.length === 0) {
     if (isSavedView && !state.searchQuery) {
       container.innerHTML = `
@@ -1236,6 +1346,7 @@ function renderEvents() {
       `;
     } else if (hasActiveFilter) {
       container.innerHTML = `
+        ${disabledBannerMarkup}
         <div class="state-card">
           <h2 class="state-title">לא נמצאו מבזקים התואמים לסינון</h2>
           <p class="state-desc">נסה להרחיב את החיפוש או לבטל את הסינון לפי תחום.</p>
@@ -1269,7 +1380,7 @@ function renderEvents() {
     groupMap.get(key).items.push(evt);
   }
 
-  container.innerHTML = groups
+  const groupsMarkup = groups
     .map(
       (group) => `
         <section class="day-group" aria-label="${escapeHtml(group.label)}">
@@ -1281,6 +1392,8 @@ function renderEvents() {
       `
     )
     .join('');
+
+  container.innerHTML = disabledBannerMarkup + groupsMarkup;
 }
 
 // --- Event Actions ---
@@ -1527,7 +1640,197 @@ function initKeyboardShortcuts() {
     } else if (e.key === 't' || e.key === 'T') {
       e.preventDefault();
       toggleTheme();
+    } else if (e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      toggleSidebar();
     }
+  });
+}
+
+// --- Minimalist Sidebar & Responsive Drawer ---
+
+const SIDEBAR_STORAGE_KEY = 'mivzakon-sidebar-collapsed';
+
+function isDesktopViewport() {
+  return window.innerWidth >= 1024;
+}
+
+function initSidebar() {
+  const pageShell = document.querySelector('.page-shell');
+  const toggleBtn = document.getElementById('sidebarToggleBtn');
+  const closeBtn = document.getElementById('sidebarCloseBtn');
+  const backdrop = document.getElementById('sidebarBackdrop');
+
+  let isCollapsed = false;
+  try {
+    isCollapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+  } catch (e) {}
+
+  if (isDesktopViewport() && isCollapsed && pageShell) {
+    pageShell.classList.add('is-sidebar-collapsed');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  toggleBtn?.addEventListener('click', toggleSidebar);
+  closeBtn?.addEventListener('click', closeSidebarDrawer);
+  backdrop?.addEventListener('click', closeSidebarDrawer);
+
+  window.addEventListener('resize', () => {
+    if (isDesktopViewport()) {
+      closeSidebarDrawer();
+    }
+  });
+}
+
+function toggleSidebar() {
+  const pageShell = document.querySelector('.page-shell');
+  const sidebar = document.getElementById('sidebarPanel');
+  const toggleBtn = document.getElementById('sidebarToggleBtn');
+
+  if (isDesktopViewport()) {
+    if (!pageShell) return;
+    const isNowCollapsed = pageShell.classList.toggle('is-sidebar-collapsed');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(!isNowCollapsed));
+    }
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(isNowCollapsed));
+    } catch (e) {}
+  } else {
+    if (sidebar && sidebar.classList.contains('is-open')) {
+      closeSidebarDrawer();
+    } else {
+      openSidebarDrawer();
+    }
+  }
+}
+
+function openSidebarDrawer() {
+  const sidebar = document.getElementById('sidebarPanel');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const toggleBtn = document.getElementById('sidebarToggleBtn');
+  if (sidebar) sidebar.classList.add('is-open');
+  if (backdrop) backdrop.classList.remove('hidden');
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSidebarDrawer() {
+  const sidebar = document.getElementById('sidebarPanel');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const toggleBtn = document.getElementById('sidebarToggleBtn');
+  if (sidebar) sidebar.classList.remove('is-open');
+  if (backdrop) backdrop.classList.add('hidden');
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+  document.body.style.overflow = '';
+}
+
+// --- Topic Options Popover Menu ---
+
+let activeMenuTopicId = null;
+let activeMenuTriggerBtn = null;
+
+function openTopicActionMenu(topicId, triggerBtn) {
+  const menu = document.getElementById('topicActionMenu');
+  if (!menu) return;
+
+  const topic = state.topics.find((t) => t.id === topicId);
+  if (!topic) return;
+
+  if (activeMenuTriggerBtn === triggerBtn && !menu.classList.contains('hidden')) {
+    closeTopicActionMenu();
+    return;
+  }
+
+  if (activeMenuTriggerBtn) {
+    activeMenuTriggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  activeMenuTopicId = topicId;
+  activeMenuTriggerBtn = triggerBtn;
+  triggerBtn.setAttribute('aria-expanded', 'true');
+
+  const toggleText = document.getElementById('topicMenuToggleText');
+  if (toggleText) {
+    toggleText.textContent = topic.enabled ? 'כבה תחום (השתק)' : 'הפעל תחום';
+  }
+
+  menu.classList.remove('hidden');
+
+  const rect = triggerBtn.getBoundingClientRect();
+  const menuWidth = menu.offsetWidth || 160;
+  const menuHeight = menu.offsetHeight || 82;
+
+  let top = rect.bottom + 6;
+  let left = rect.right - menuWidth;
+
+  if (left < 10) left = 10;
+  if (left + menuWidth > window.innerWidth - 10) {
+    left = window.innerWidth - menuWidth - 10;
+  }
+  if (top + menuHeight > window.innerHeight - 10) {
+    top = rect.top - menuHeight - 6;
+  }
+
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.left = `${Math.round(left)}px`;
+
+  const firstBtn = menu.querySelector('button');
+  if (firstBtn) firstBtn.focus();
+}
+
+function closeTopicActionMenu() {
+  const menu = document.getElementById('topicActionMenu');
+  if (!menu || menu.classList.contains('hidden')) return;
+
+  menu.classList.add('hidden');
+  if (activeMenuTriggerBtn) {
+    activeMenuTriggerBtn.setAttribute('aria-expanded', 'false');
+    if (menu.contains(document.activeElement)) {
+      activeMenuTriggerBtn.focus();
+    }
+  }
+  activeMenuTopicId = null;
+  activeMenuTriggerBtn = null;
+}
+
+function initTopicActionMenu() {
+  window.addEventListener('pointerdown', (e) => {
+    const menu = document.getElementById('topicActionMenu');
+    if (!menu || menu.classList.contains('hidden')) return;
+    if (menu.contains(e.target) || (activeMenuTriggerBtn && activeMenuTriggerBtn.contains(e.target))) {
+      return;
+    }
+    closeTopicActionMenu();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeTopicActionMenu();
+    }
+  });
+
+  window.addEventListener('scroll', () => {
+    closeTopicActionMenu();
+  }, { passive: true });
+
+  document.getElementById('topicMenuToggleBtn')?.addEventListener('click', async () => {
+    if (!activeMenuTopicId) return;
+    const topic = state.topics.find((t) => t.id === activeMenuTopicId);
+    const targetId = activeMenuTopicId;
+    closeTopicActionMenu();
+    if (topic) {
+      const nextEnabled = !topic.enabled;
+      await setTopicEnabled(targetId, nextEnabled);
+      showToast(nextEnabled ? `התחום "${topic.title}" הופעל מחדש.` : `התחום "${topic.title}" הושבת.`);
+    }
+  });
+
+  document.getElementById('topicMenuDeleteBtn')?.addEventListener('click', async () => {
+    if (!activeMenuTopicId) return;
+    const targetId = activeMenuTopicId;
+    closeTopicActionMenu();
+    await deleteTopic(targetId);
   });
 }
 
@@ -1550,12 +1853,58 @@ function bindEventListeners() {
   document.getElementById('clearFeedBtn').addEventListener('click', clearAllEvents);
 
   document.getElementById('topicFilterRail').addEventListener('click', (e) => {
+    const chevronBtn = e.target.closest('.topic-chevron-btn');
+    if (chevronBtn) {
+      e.stopPropagation();
+      e.preventDefault();
+      const topicId = chevronBtn.dataset.topicMenuId;
+      if (topicId) openTopicActionMenu(topicId, chevronBtn);
+      return;
+    }
+
     const pill = e.target.closest('button[data-filter-topic]');
     if (!pill) return;
     state.filterTopic = pill.dataset.filterTopic;
     renderTopicRail();
+    renderSidebarTopics();
     renderEvents();
   });
+
+  document.getElementById('sidebarTopicsList')?.addEventListener('click', (e) => {
+    const chevronBtn = e.target.closest('.topic-chevron-btn');
+    if (chevronBtn) {
+      e.stopPropagation();
+      e.preventDefault();
+      const topicId = chevronBtn.dataset.topicMenuId;
+      if (topicId) openTopicActionMenu(topicId, chevronBtn);
+      return;
+    }
+
+    const topicBtn = e.target.closest('button[data-filter-topic]');
+    if (!topicBtn) return;
+    state.filterTopic = topicBtn.dataset.filterTopic;
+    renderTopicRail();
+    renderSidebarTopics();
+    renderEvents();
+
+    if (window.innerWidth < 1024) {
+      closeSidebarDrawer();
+    }
+  });
+
+  // Sidebar utility and nav actions
+  document.getElementById('sidebarManageTopicsBtn')?.addEventListener('click', openTopicsDialog);
+  document.getElementById('sidebarSourcesBtn')?.addEventListener('click', openSourcesDialog);
+  document.getElementById('sidebarSortBtn')?.addEventListener('click', () => {
+    state.sortOrder = state.sortOrder === 'desc' ? 'asc' : 'desc';
+    updateSortButtonUI();
+    renderEvents();
+  });
+  document.getElementById('sidebarClearBtn')?.addEventListener('click', clearAllEvents);
+  document.getElementById('sidebarThemeBtn')?.addEventListener('click', toggleTheme);
+  document.getElementById('sidebarNotifyBtn')?.addEventListener('click', toggleNotifications);
+  document.getElementById('sidebarSoundBtn')?.addEventListener('click', toggleSound);
+  document.getElementById('sidebarMobileBtn')?.addEventListener('click', openMobileDialog);
 
   document.getElementById('newArrivalsBtn').addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1615,6 +1964,13 @@ function bindEventListeners() {
       if (kbdHint) kbdHint.classList.remove('hidden');
       renderTopicRail();
       renderEvents();
+    } else if (action === 'enable-topic') {
+      const topicId = btn.dataset.id;
+      if (topicId) {
+        setTopicEnabled(topicId, true).then(() => {
+          showToast('התחום הופעל מחדש.');
+        });
+      }
     }
   });
 
@@ -1674,6 +2030,8 @@ document.addEventListener('DOMContentLoaded', () => {
   applyTheme(getCurrentTheme(), false);
   updateSortButtonUI();
   initDialogFallbacks();
+  initSidebar();
+  initTopicActionMenu();
   bindEventListeners();
   initKeyboardShortcuts();
 
