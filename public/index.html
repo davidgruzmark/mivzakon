@@ -42,38 +42,51 @@
       <div class="brand-group">
         <a href="/" class="brand-link" aria-label="מבזקון, דף הבית">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect x="2" y="2" width="24" height="24" rx="6" stroke="currentColor" stroke-width="1.75"/>
               <path d="M9 19V11.5L14 15.5L19 11.5V19" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
               <circle cx="14" cy="8.25" r="1.75" fill="var(--accent)"/>
             </svg>
           </span>
-          <span class="brand-text">
-            <h1 class="brand-title">מבזקון</h1>
-            <span class="brand-tagline">חדשות בזמן אמת בתחומי העניין שלך</span>
-          </span>
+          <h1 class="brand-title">מבזקון</h1>
         </a>
 
         <div id="liveStatusPill" class="status-pill" role="status" aria-live="polite" data-state="connecting">
           <span class="status-dot" aria-hidden="true"></span>
-          <span id="liveStatusText">מתחבר לעדכונים...</span>
+          <span id="liveStatusText">מתחבר...</span>
         </div>
       </div>
 
-      <nav class="header-actions" aria-label="פעולות מהירות">
-        <button id="themeToggleBtn" type="button" class="action-btn" aria-label="החלף למצב בהיר" title="החלף ערכת נושא">
-          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <div class="header-search-wrap">
+        <label for="searchInput" class="visually-hidden">חיפוש במבזקים</label>
+        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input id="searchInput" type="search" class="search-input" placeholder="חיפוש במבזקים..." autocomplete="off">
+        <kbd id="searchShortcutHint" class="search-kbd" aria-hidden="true">/</kbd>
+        <button id="clearSearchBtn" type="button" class="search-clear hidden" aria-label="נקה חיפוש">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="header-actions" role="toolbar" aria-label="פעולות מהירות">
+        <button id="themeToggleBtn" type="button" class="action-btn" aria-label="החלף למצב בהיר" title="החלף ערכת נושא (T)">
+          <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
           </svg>
-          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
           <span id="themeToggleLabel" class="action-label">בהיר</span>
         </button>
 
         <button id="sourcesBtn" type="button" class="action-btn" aria-label="מקורות חדשות">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 11a9 9 0 0 1 9 9"/>
             <path d="M4 4a16 16 0 0 1 16 16"/>
             <circle cx="5" cy="19" r="1.5"/>
@@ -81,26 +94,12 @@
           <span class="action-label">מקורות</span>
         </button>
 
-        <button id="soundToggleBtn" type="button" class="action-btn" aria-pressed="true" aria-label="השתק צליל התראה">
-          <svg id="soundOnIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-          </svg>
-          <svg id="soundOffIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <line x1="23" y1="9" x2="17" y2="15"/>
-            <line x1="17" y1="9" x2="23" y2="15"/>
-          </svg>
-          <span id="soundText" class="action-label">צליל</span>
-        </button>
-
         <button id="notifyBtn" type="button" class="action-btn action-btn-accent" aria-label="הפעל התראות">
-          <svg id="notifyOnIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg id="notifyOnIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
           </svg>
-          <svg id="notifyOffIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg id="notifyOffIcon" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
             <path d="M18.63 13A17.89 17.89 0 0 1 18 8"/>
             <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/>
@@ -110,124 +109,118 @@
           <span id="notifyText" class="action-label">התראות</span>
         </button>
 
+        <button id="soundToggleBtn" type="button" class="action-btn action-btn-icon" aria-pressed="true" aria-label="השתק צליל התראה" title="צליל התראה">
+          <svg id="soundOnIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="soundOffIcon" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+          <span id="soundText" class="visually-hidden">צליל פעיל</span>
+        </button>
+
         <button id="mobileBtn" type="button" class="action-btn" aria-label="גישה מהנייד">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="6" y="2" width="12" height="20" rx="2"/>
             <line x1="12" y1="18" x2="12.01" y2="18"/>
           </svg>
           <span class="action-label">נייד</span>
         </button>
 
-        <button id="pollBtn" type="button" class="action-btn" aria-label="רענן מבזקים">
-          <svg id="pollIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button id="pollBtn" type="button" class="action-btn" aria-label="רענן מבזקים" title="רענן מבזקים (R)">
+          <svg id="pollIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="23 4 23 10 17 10"/>
             <polyline points="1 20 1 14 7 14"/>
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
           </svg>
           <span class="action-label">רענן</span>
         </button>
-      </nav>
+      </div>
     </div>
   </header>
 
-  <div class="container page-shell">
-    <section class="topics-section" aria-label="תחומי עניין">
-      <div class="topics-header">
-        <div class="topics-heading-group">
-          <h2 class="section-label">תחומי עניין</h2>
-          <span class="section-hint">לחץ על תחום להפעלה או השהיה</span>
-        </div>
-        <button id="toggleTopicFormBtn" type="button" class="text-btn" aria-expanded="false" aria-controls="addTopicForm">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"/>
-            <line x1="5" y1="12" x2="19" y2="12"/>
+  <nav class="topic-rail-bar" aria-label="סינון לפי תחום עניין">
+    <div class="container topic-rail-inner">
+      <div id="topicFilterRail" class="topic-pills-scroll" role="group" aria-label="תחומי עניין"></div>
+
+      <div class="rail-utilities">
+        <button id="manageTopicsBtn" type="button" class="rail-util-btn" aria-label="ניהול תחומי עניין">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"/>
+            <line x1="4" y1="10" x2="4" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12" y2="3"/>
+            <line x1="20" y1="21" x2="20" y2="16"/>
+            <line x1="20" y1="12" x2="20" y2="3"/>
+            <line x1="1" y1="14" x2="7" y2="14"/>
+            <line x1="9" y1="8" x2="15" y2="8"/>
+            <line x1="17" y1="16" x2="23" y2="16"/>
           </svg>
-          <span>הוסף תחום</span>
+          <span>ניהול תחומים</span>
         </button>
-      </div>
 
-      <div id="topicsContainer" class="topics-list" role="list"></div>
-
-      <form id="addTopicForm" class="add-topic-form hidden" novalidate>
-        <div class="form-field">
-          <label for="newTopicTitle" class="field-label">שם התחום</label>
-          <input id="newTopicTitle" type="text" required placeholder="למשל: איראן, סוריה או כלכלה" autocomplete="off">
-        </div>
-        <div class="form-field form-field-grow">
-          <label for="newTopicKeywords" class="field-label">מילות מפתח (מופרדות בפסיק)</label>
-          <input id="newTopicKeywords" type="text" required placeholder="טהרן, משמרות המהפכה, תקיפה" autocomplete="off">
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn-primary">שמור תחום</button>
-          <button id="cancelAddTopicBtn" type="button" class="btn-ghost">ביטול</button>
-        </div>
-      </form>
-    </section>
-
-    <section class="controls-bar" aria-label="סינון וחיפוש מבזקים">
-      <div class="controls-group">
-        <div class="control-item">
-          <label for="filterTopicSelect" class="control-label">תחום</label>
-          <select id="filterTopicSelect" class="control-select">
-            <option value="all">כל התחומים</option>
-          </select>
-        </div>
-
-        <div class="control-item">
-          <label for="sortOrderSelect" class="control-label">מיון</label>
-          <select id="sortOrderSelect" class="control-select">
-            <option value="desc">חדש לישן</option>
-            <option value="asc">ישן לחדש</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="controls-group controls-search-group">
-        <div class="search-wrap">
-          <label for="searchInput" class="visually-hidden">חיפוש במבזקים</label>
-          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"/>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        <button id="sortToggleBtn" type="button" class="rail-util-btn" aria-label="החלף סדר מיון">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5h10M11 9h7M11 13h4"/>
+            <path d="M3 17l3 3 3-3M6 18V4"/>
           </svg>
-          <input id="searchInput" type="search" class="search-input" placeholder="חיפוש בכותרות ותקצירים..." autocomplete="off">
-          <button id="clearSearchBtn" type="button" class="search-clear hidden" aria-label="נקה חיפוש">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
+          <span id="sortToggleLabel">חדש לישן</span>
+        </button>
 
-        <button id="clearFeedBtn" type="button" class="btn-subtle-danger">נקה פיד</button>
+        <button id="clearFeedBtn" type="button" class="rail-util-btn rail-util-danger">נקה פיד</button>
       </div>
-    </section>
+    </div>
+  </nav>
 
+  <!-- Floating New Arrivals Pill -->
+  <button id="newArrivalsBtn" type="button" class="new-arrivals-pill hidden" aria-live="polite">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="19" x2="12" y2="5"/>
+      <polyline points="5 12 12 5 19 12"/>
+    </svg>
+    <span id="newArrivalsText">מבזק חדש הגיע · לראש הפיד</span>
+  </button>
+
+  <div class="container page-shell">
     <main id="feed-main" class="feed-main" tabindex="-1">
-      <div id="eventsContainer" class="feed-list" aria-live="polite" aria-busy="true">
+      <div id="eventsContainer" class="feed-stream" aria-live="polite" aria-busy="true">
         <div class="skeleton-list" aria-label="טוען מבזקים">
-          <div class="skeleton-card">
-            <div class="skeleton-row">
-              <span class="skeleton-pill"></span>
-              <span class="skeleton-meta"></span>
+          <div class="skeleton-row-item">
+            <div class="skeleton-time-col">
+              <span class="skeleton-line skeleton-time"></span>
+              <span class="skeleton-line skeleton-rel"></span>
             </div>
-            <div class="skeleton-line skeleton-title"></div>
-            <div class="skeleton-line skeleton-body"></div>
+            <div class="skeleton-content-col">
+              <span class="skeleton-pill"></span>
+              <div class="skeleton-line skeleton-title"></div>
+              <div class="skeleton-line skeleton-body"></div>
+            </div>
           </div>
-          <div class="skeleton-card">
-            <div class="skeleton-row">
-              <span class="skeleton-pill"></span>
-              <span class="skeleton-meta"></span>
+          <div class="skeleton-row-item">
+            <div class="skeleton-time-col">
+              <span class="skeleton-line skeleton-time"></span>
+              <span class="skeleton-line skeleton-rel"></span>
             </div>
-            <div class="skeleton-line skeleton-title"></div>
-            <div class="skeleton-line skeleton-body"></div>
+            <div class="skeleton-content-col">
+              <span class="skeleton-pill"></span>
+              <div class="skeleton-line skeleton-title"></div>
+              <div class="skeleton-line skeleton-body"></div>
+            </div>
           </div>
-          <div class="skeleton-card">
-            <div class="skeleton-row">
-              <span class="skeleton-pill"></span>
-              <span class="skeleton-meta"></span>
+          <div class="skeleton-row-item">
+            <div class="skeleton-time-col">
+              <span class="skeleton-line skeleton-time"></span>
+              <span class="skeleton-line skeleton-rel"></span>
             </div>
-            <div class="skeleton-line skeleton-title"></div>
-            <div class="skeleton-line skeleton-body"></div>
+            <div class="skeleton-content-col">
+              <span class="skeleton-pill"></span>
+              <div class="skeleton-line skeleton-title"></div>
+              <div class="skeleton-line skeleton-body"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -241,11 +234,98 @@
     </div>
   </footer>
 
+  <!-- Topics Manager Dialog -->
+  <dialog id="topicsDialog" closedby="any" aria-labelledby="topicsDialogTitle">
+    <div class="dialog-panel dialog-panel-wide">
+      <div class="dialog-header">
+        <div>
+          <h2 id="topicsDialogTitle" class="dialog-title">ניהול תחומי עניין</h2>
+          <p class="dialog-subtitle">הפעל, השהה, ערוך או הוסף תחומים למעקב בזמן אמת.</p>
+        </div>
+        <button type="button" class="dialog-close" data-close-dialog="topicsDialog" aria-label="סגור חלון">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="dialog-body">
+        <div id="topicsManagerList" class="manager-list" role="list"></div>
+
+        <form id="addTopicForm" class="dialog-add-topic-form" novalidate>
+          <h3 class="subsection-title">הוסף תחום חדש</h3>
+          <div class="dialog-form-grid">
+            <div class="form-field">
+              <label for="newTopicTitle" class="field-label">שם התחום</label>
+              <input id="newTopicTitle" type="text" required placeholder="למשל: איראן, סוריה או כלכלה" autocomplete="off">
+            </div>
+            <div class="form-field">
+              <label for="newTopicKeywords" class="field-label">מילות מפתח (מופרדות בפסיק)</label>
+              <input id="newTopicKeywords" type="text" required placeholder="טהרן, משמרות המהפכה, תקיפה" autocomplete="off">
+            </div>
+          </div>
+
+          <fieldset class="color-picker-fieldset">
+            <legend class="field-label">צבע תגית</legend>
+            <div class="color-swatch-row">
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="crimson" checked>
+                <span class="color-swatch topic-color-crimson" aria-hidden="true"></span>
+                <span class="visually-hidden">אדום</span>
+              </label>
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="sky">
+                <span class="color-swatch topic-color-sky" aria-hidden="true"></span>
+                <span class="visually-hidden">תכלת</span>
+              </label>
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="indigo">
+                <span class="color-swatch topic-color-indigo" aria-hidden="true"></span>
+                <span class="visually-hidden">אינדיגו</span>
+              </label>
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="amber">
+                <span class="color-swatch topic-color-amber" aria-hidden="true"></span>
+                <span class="visually-hidden">ענבר</span>
+              </label>
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="emerald">
+                <span class="color-swatch topic-color-emerald" aria-hidden="true"></span>
+                <span class="visually-hidden">ירוק</span>
+              </label>
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="violet">
+                <span class="color-swatch topic-color-violet" aria-hidden="true"></span>
+                <span class="visually-hidden">סגול</span>
+              </label>
+              <label class="color-swatch-option">
+                <input type="radio" name="newTopicColor" value="slate">
+                <span class="color-swatch topic-color-slate" aria-hidden="true"></span>
+                <span class="visually-hidden">אפור</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <p id="addTopicError" class="form-error hidden" role="alert"></p>
+
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">הוסף תחום</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="dialog-footer">
+        <button type="button" class="btn-ghost" data-close-dialog="topicsDialog" autofocus>סגור</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Edit Topic Dialog -->
   <dialog id="editTopicDialog" closedby="any" aria-labelledby="editTopicDialogTitle">
     <div class="dialog-panel">
       <div class="dialog-header">
-        <h1 id="editTopicDialogTitle" class="dialog-title">עריכת תחום ומילות מפתח</h1>
+        <h2 id="editTopicDialogTitle" class="dialog-title">עריכת תחום ומילות מפתח</h2>
         <button type="button" class="dialog-close" data-close-dialog="editTopicDialog" aria-label="סגור חלון">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
@@ -291,7 +371,7 @@
     <div class="dialog-panel dialog-panel-wide">
       <div class="dialog-header">
         <div>
-          <h1 id="sourcesDialogTitle" class="dialog-title">מקורות חדשות</h1>
+          <h2 id="sourcesDialogTitle" class="dialog-title">מקורות חדשות</h2>
           <p class="dialog-subtitle">בחר אילו ערוצי RSS וטלגרם ינוטרו עבור המבזקים שלך.</p>
         </div>
         <button type="button" class="dialog-close" data-close-dialog="sourcesDialog" aria-label="סגור חלון">
@@ -306,7 +386,8 @@
         <div class="sources-loading">טוען רשימת מקורות...</div>
       </div>
 
-      <div class="dialog-footer">
+      <div class="dialog-footer dialog-footer-split">
+        <button id="sourcesPollNowBtn" type="button" class="btn-secondary">סרוק מקורות כעת</button>
         <button type="button" class="btn-ghost" data-close-dialog="sourcesDialog" autofocus>סגור</button>
       </div>
     </div>
@@ -316,7 +397,7 @@
   <dialog id="mobileDialog" closedby="any" aria-labelledby="mobileDialogTitle">
     <div class="dialog-panel">
       <div class="dialog-header">
-        <h1 id="mobileDialogTitle" class="dialog-title">גישה מהסמארטפון</h1>
+        <h2 id="mobileDialogTitle" class="dialog-title">גישה מהסמארטפון</h2>
         <button type="button" class="dialog-close" data-close-dialog="mobileDialog" aria-label="סגור חלון">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
@@ -327,7 +408,7 @@
 
       <div class="dialog-body mobile-body">
         <div class="mobile-block">
-          <h2 class="mobile-block-title">רשת Wi-Fi מקומית</h2>
+          <h3 class="mobile-block-title">רשת Wi-Fi מקומית</h3>
           <p class="mobile-block-desc">סרוק את קוד ה-QR במצלמת הנייד או פתח את הכתובת בדפדפן:</p>
           <div class="mobile-qr-row">
             <div class="qr-frame">
@@ -341,7 +422,7 @@
         </div>
 
         <div class="mobile-block">
-          <h2 class="mobile-block-title">גישה מרחוק (HTTPS)</h2>
+          <h3 class="mobile-block-title">גישה מרחוק (HTTPS)</h3>
           <p class="mobile-block-desc">לפתיחה מחוץ לרשת הביתית ולקבלת התראות Push בנייד, הרץ בטרמינל:</p>
           <pre class="code-line" dir="ltr"><code>npm run tunnel</code></pre>
         </div>
@@ -358,7 +439,7 @@
   <dialog id="confirmDialog" closedby="any" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
     <form method="dialog" class="dialog-panel dialog-panel-sm">
       <div class="dialog-header">
-        <h1 id="confirmDialogTitle" class="dialog-title">אישור פעולה</h1>
+        <h2 id="confirmDialogTitle" class="dialog-title">אישור פעולה</h2>
       </div>
       <div class="dialog-body">
         <p id="confirmDialogMessage" class="confirm-message"></p>

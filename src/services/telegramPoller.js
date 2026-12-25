@@ -48,6 +48,30 @@ export const TELEGRAM_CHANNELS = [
     channel: 'yediotnews25',
     url: 'https://t.me/s/yediotnews25',
     enabled: true
+  },
+  {
+    id: 'maariv_telegram',
+    name: 'מעריב חדשות (טלגרם)',
+    type: 'telegram',
+    channel: 'maarivnews',
+    url: 'https://t.me/s/maarivnews',
+    enabled: true
+  },
+  {
+    id: 'israelhayom_telegram',
+    name: 'ישראל היום (טלגרם)',
+    type: 'telegram',
+    channel: 'IsraelHayomNews',
+    url: 'https://t.me/s/IsraelHayomNews',
+    enabled: true
+  },
+  {
+    id: 'ch14_telegram',
+    name: 'ערוץ 14 צ\'אט הכתבים (טלגרם)',
+    type: 'telegram',
+    channel: 'now14israel',
+    url: 'https://t.me/s/now14israel',
+    enabled: true
   }
 ];
 

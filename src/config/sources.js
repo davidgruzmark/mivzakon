@@ -40,30 +40,6 @@ export const ISRAELI_NEWS_SOURCES = [
     enabled: true
   },
   {
-    id: 'maariv_flashes',
-    name: 'מעריב מבזקים',
-    type: 'rss',
-    url: 'https://www.maariv.co.il/Rss/RssFeedsMivzakiChadashot',
-    badgeColor: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
-    enabled: true
-  },
-  {
-    id: 'maariv_main',
-    name: 'מעריב ראשי',
-    type: 'rss',
-    url: 'https://www.maariv.co.il/Rss/RssChadashot',
-    badgeColor: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
-    enabled: true
-  },
-  {
-    id: 'israel_hayom',
-    name: 'ישראל היום',
-    type: 'rss',
-    url: 'https://www.israelhayom.co.il/rss.xml',
-    badgeColor: 'bg-orange-500/20 text-orange-300 border-orange-500/30',
-    enabled: true
-  },
-  {
     id: 'inn_flashes',
     name: 'ערוץ 7',
     type: 'rss',

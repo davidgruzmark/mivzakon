@@ -1,12 +1,15 @@
 /* Mivzakon client application */
 
 const THEME_STORAGE_KEY = 'mivzakon-theme';
+const BOOKMARKS_STORAGE_KEY = 'mivzakon-bookmarks';
 const VALID_COLOR_KEYS = ['crimson', 'sky', 'indigo', 'amber', 'emerald', 'violet', 'slate'];
+const FRESH_WINDOW_MS = 10 * 60 * 1000;
 
 const state = {
   events: [],
   topics: [],
   sources: [],
+  bookmarks: new Set(),
   isLoadingEvents: true,
   eventsError: null,
   soundEnabled: true,
@@ -18,7 +21,8 @@ const state = {
   currentMobileUrl: '',
   sseState: 'connecting',
   isScanning: false,
-  lastPollTime: null
+  lastPollTime: null,
+  pendingNewCount: 0
 };
 
 let confirmResolver = null;
@@ -71,6 +75,41 @@ function formatRelativeTime(dateStr) {
   return date.toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' });
 }
 
+function isFreshEvent(dateStr) {
+  if (!dateStr) return false;
+  const ts = new Date(dateStr).getTime();
+  if (Number.isNaN(ts)) return false;
+  const age = Date.now() - ts;
+  return age >= -60000 && age < FRESH_WINDOW_MS;
+}
+
+function getCalendarDayKey(dateStr) {
+  const date = new Date(dateStr || 0);
+  if (Number.isNaN(date.getTime())) return 'unknown';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatDayLabel(dateStr) {
+  const date = new Date(dateStr || 0);
+  if (Number.isNaN(date.getTime())) return 'מבזקים';
+
+  const now = new Date();
+  const todayKey = getCalendarDayKey(now.toISOString());
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = getCalendarDayKey(yesterday.toISOString());
+  const itemKey = getCalendarDayKey(date.toISOString());
+
+  if (itemKey === todayKey) return 'היום';
+  if (itemKey === yesterdayKey) return 'אתמול';
+
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString('he-IL', sameYear
+    ? { day: 'numeric', month: 'long' }
+    : { day: 'numeric', month: 'long', year: 'numeric' }
+  );
+}
+
 function resolveTopicColorKey(topic) {
   if (topic && VALID_COLOR_KEYS.includes(topic.colorKey)) {
     return topic.colorKey;
@@ -92,6 +131,52 @@ function getTopicColorKeyById(topicId) {
   return resolveTopicColorKey(topic);
 }
 
+// --- Bookmarks Persistence ---
+
+function loadBookmarks() {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      state.bookmarks = new Set(parsed.filter((id) => typeof id === 'string'));
+    }
+  } catch (e) {
+    state.bookmarks = new Set();
+  }
+}
+
+function saveBookmarks() {
+  try {
+    localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(Array.from(state.bookmarks)));
+  } catch (e) {
+    // Storage unavailable; bookmarks remain in memory
+  }
+}
+
+function getActiveBookmarkCount() {
+  if (state.bookmarks.size === 0 || state.events.length === 0) return 0;
+  let count = 0;
+  for (const evt of state.events) {
+    if (state.bookmarks.has(evt.id)) count += 1;
+  }
+  return count;
+}
+
+function toggleBookmark(eventId) {
+  if (!eventId) return;
+  if (state.bookmarks.has(eventId)) {
+    state.bookmarks.delete(eventId);
+    showToast('הוסר מהשמורים.');
+  } else {
+    state.bookmarks.add(eventId);
+    showToast('המבזק נשמר לקריאה מאוחרת.');
+  }
+  saveBookmarks();
+  renderTopicRail();
+  renderEvents();
+}
+
 // --- Toast Notifications ---
 
 function showToast(message, isError = false) {
@@ -108,7 +193,7 @@ function showToast(message, isError = false) {
   }, 3400);
 }
 
-// --- Theme Management (Dark Default + Light Mode + Cross-Tab Sync) ---
+// --- Theme Management (Dark Default + Warm Paper Light Mode + Cross-Tab Sync) ---
 
 function getCurrentTheme() {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
@@ -149,6 +234,10 @@ function toggleTheme() {
 window.addEventListener('storage', (e) => {
   if (e.key === THEME_STORAGE_KEY) {
     applyTheme(e.newValue === 'light' ? 'light' : 'dark', false);
+  } else if (e.key === BOOKMARKS_STORAGE_KEY) {
+    loadBookmarks();
+    renderTopicRail();
+    renderEvents();
   }
 });
 
@@ -227,19 +316,45 @@ function renderLiveStatus() {
 
   if (state.isScanning) {
     pill.dataset.state = 'scanning';
-    text.textContent = 'סורק מקורות...';
+    text.textContent = 'סורק...';
     return;
   }
 
   if (state.sseState === 'live') {
     pill.dataset.state = 'live';
     const updated = state.lastPollTime ? formatExactTime(state.lastPollTime) : '';
-    text.textContent = updated ? `חי · עודכן ${updated}` : 'חי';
+    text.textContent = updated ? `חי · ${updated}` : 'חי';
     return;
   }
 
   pill.dataset.state = 'connecting';
-  text.textContent = 'מתחבר לעדכונים...';
+  text.textContent = 'מתחבר...';
+}
+
+// --- New Arrivals Floating Pill ---
+
+function renderNewArrivalsPill() {
+  const btn = document.getElementById('newArrivalsBtn');
+  const text = document.getElementById('newArrivalsText');
+  if (!btn || !text) return;
+
+  if (state.pendingNewCount <= 0) {
+    btn.classList.add('hidden');
+    return;
+  }
+
+  text.textContent =
+    state.pendingNewCount === 1
+      ? 'מבזק חדש הגיע · לראש הפיד'
+      : `${state.pendingNewCount} מבזקים חדשים · לראש הפיד`;
+  btn.classList.remove('hidden');
+}
+
+function dismissNewArrivalsPill() {
+  if (state.pendingNewCount > 0) {
+    state.pendingNewCount = 0;
+    renderNewArrivalsPill();
+  }
 }
 
 // --- Audio & Notifications ---
@@ -291,7 +406,7 @@ function toggleSound() {
   }
   if (onIcon) onIcon.classList.toggle('hidden', !state.soundEnabled);
   if (offIcon) offIcon.classList.toggle('hidden', state.soundEnabled);
-  if (text) text.textContent = state.soundEnabled ? 'צליל' : 'מושתק';
+  if (text) text.textContent = state.soundEnabled ? 'צליל פעיל' : 'צליל מושתק';
 
   if (state.soundEnabled) playChime();
 }
@@ -400,119 +515,181 @@ function toggleNotifications() {
   });
 }
 
-// --- Topics Rendering & Actions ---
+// --- Unified Topic Filter Rail ---
 
-function renderTopics() {
-  const container = document.getElementById('topicsContainer');
-  const select = document.getElementById('filterTopicSelect');
-  if (!container || !select) return;
+function renderTopicRail() {
+  const rail = document.getElementById('topicFilterRail');
+  if (!rail) return;
 
-  if (state.topics.length === 0) {
-    container.innerHTML = '<span class="section-hint">אין תחומים מוגדרים. הוסף תחום כדי להתחיל לעקוב.</span>';
-  } else {
-    container.innerHTML = state.topics
-      .map((topic) => {
-        const colorKey = resolveTopicColorKey(topic);
-        const safeId = escapeHtml(topic.id);
-        const safeTitle = escapeHtml(topic.title);
-        const kwPreview = escapeHtml((topic.keywords || []).join(', '));
-        const disabledClass = topic.enabled ? '' : ' is-disabled';
+  const enabledTopics = state.topics.filter((t) => t.enabled);
 
-        return `
-          <div class="topic-chip topic-color-${colorKey}${disabledClass}" role="listitem" title="${kwPreview}">
-            <button type="button" class="topic-chip-toggle" data-action="toggle-topic" data-id="${safeId}" aria-pressed="${Boolean(topic.enabled)}">
-              <span>${safeTitle}</span>
-            </button>
-            <button type="button" class="topic-chip-action" data-action="edit-topic" data-id="${safeId}" aria-label="ערוך תחום ${safeTitle}" title="ערוך מילות מפתח">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9"/>
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-              </svg>
-            </button>
-            <button type="button" class="topic-chip-action topic-chip-delete" data-action="delete-topic" data-id="${safeId}" aria-label="מחק תחום ${safeTitle}" title="מחק תחום">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18"/>
-                <line x1="6" y1="6" x2="18" y2="18"/>
-              </svg>
-            </button>
-          </div>
-        `;
-      })
-      .join('');
+  if (
+    state.filterTopic !== 'all' &&
+    state.filterTopic !== 'saved' &&
+    !enabledTopics.some((t) => t.id === state.filterTopic)
+  ) {
+    state.filterTopic = 'all';
   }
 
-  select.innerHTML =
-    '<option value="all">כל התחומים</option>' +
-    state.topics
-      .map((t) => {
-        const selected = state.filterTopic === t.id ? ' selected' : '';
-        return `<option value="${escapeHtml(t.id)}"${selected}>${escapeHtml(t.title)}</option>`;
-      })
-      .join('');
+  const allActive = state.filterTopic === 'all';
+  const savedActive = state.filterTopic === 'saved';
+  const savedCount = getActiveBookmarkCount();
+  const savedLabel = savedCount > 0 ? `שמורים (${savedCount})` : 'שמורים';
+
+  const pills = [];
+
+  pills.push(`
+    <button type="button" class="rail-pill${allActive ? ' is-active' : ''}" data-filter-topic="all" aria-pressed="${allActive}">
+      <span>הכל</span>
+    </button>
+  `);
+
+  for (const topic of enabledTopics) {
+    const colorKey = resolveTopicColorKey(topic);
+    const safeId = escapeHtml(topic.id);
+    const safeTitle = escapeHtml(topic.title);
+    const isActive = state.filterTopic === topic.id;
+
+    pills.push(`
+      <button type="button" class="rail-pill has-topic-color topic-color-${colorKey}${isActive ? ' is-active' : ''}" data-filter-topic="${safeId}" aria-pressed="${isActive}">
+        <span class="rail-pill-dot" aria-hidden="true"></span>
+        <span>${safeTitle}</span>
+      </button>
+    `);
+  }
+
+  pills.push(`
+    <button type="button" class="rail-pill${savedActive ? ' is-active' : ''}" data-filter-topic="saved" aria-pressed="${savedActive}">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="${savedActive ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span>${escapeHtml(savedLabel)}</span>
+    </button>
+  `);
+
+  rail.innerHTML = pills.join('');
 }
 
-function toggleAddTopicForm(forceHide = false) {
-  const form = document.getElementById('addTopicForm');
-  const btn = document.getElementById('toggleTopicFormBtn');
-  if (!form || !btn) return;
-
-  const shouldHide = forceHide ? true : !form.classList.contains('hidden');
-  form.classList.toggle('hidden', shouldHide);
-  btn.setAttribute('aria-expanded', String(!shouldHide));
-
-  if (!shouldHide) {
-    document.getElementById('newTopicTitle').focus();
+function updateSortButtonUI() {
+  const label = document.getElementById('sortToggleLabel');
+  if (label) {
+    label.textContent = state.sortOrder === 'desc' ? 'חדש לישן' : 'ישן לחדש';
   }
+}
+
+// --- Topics Manager Dialog ---
+
+function openTopicsDialog() {
+  const dialog = document.getElementById('topicsDialog');
+  if (!dialog) return;
+  const errEl = document.getElementById('addTopicError');
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  renderTopicsManagerList();
+  dialog.showModal();
+}
+
+function renderTopicsManagerList() {
+  const list = document.getElementById('topicsManagerList');
+  if (!list) return;
+
+  if (state.topics.length === 0) {
+    list.innerHTML = '<p class="section-hint">אין תחומים מוגדרים. הוסף תחום למטה כדי להתחיל לעקוב.</p>';
+    return;
+  }
+
+  list.innerHTML = state.topics
+    .map((topic) => {
+      const colorKey = resolveTopicColorKey(topic);
+      const safeId = escapeHtml(topic.id);
+      const safeTitle = escapeHtml(topic.title);
+      const kwCount = Array.isArray(topic.keywords) ? topic.keywords.length : 0;
+      const isEnabled = Boolean(topic.enabled);
+
+      return `
+        <div class="manager-row${isEnabled ? '' : ' is-disabled'}" role="listitem">
+          <div class="manager-row-start">
+            <input type="checkbox" data-topic-toggle="${safeId}" aria-label="הפעל או השבת את ${safeTitle}" ${isEnabled ? 'checked' : ''}>
+            <span class="topic-dot topic-color-${colorKey}" aria-hidden="true"></span>
+            <div class="manager-row-info">
+              <span class="manager-row-title">${safeTitle}</span>
+              <span class="manager-row-meta">${kwCount} מילים</span>
+            </div>
+          </div>
+          <div class="manager-row-actions">
+            <button type="button" class="manager-action-btn" data-action="edit-topic" data-id="${safeId}">ערוך</button>
+            <button type="button" class="manager-action-btn manager-action-delete" data-action="delete-topic" data-id="${safeId}">מחק</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
 }
 
 async function handleCreateTopic(e) {
   e.preventDefault();
   const titleInput = document.getElementById('newTopicTitle');
   const keywordsInput = document.getElementById('newTopicKeywords');
+  const colorRadio = document.querySelector('input[name="newTopicColor"]:checked');
+  const errEl = document.getElementById('addTopicError');
+
   const title = titleInput.value.trim();
   const keywords = keywordsInput.value.trim();
+  const colorKey = colorRadio && VALID_COLOR_KEYS.includes(colorRadio.value) ? colorRadio.value : 'crimson';
 
   if (!title || !keywords) {
-    showToast('נא להזין שם תחום ומילות מפתח.', true);
+    if (errEl) {
+      errEl.textContent = 'נא להזין שם תחום ומילות מפתח.';
+      errEl.classList.remove('hidden');
+    }
     return;
   }
+
+  if (errEl) errEl.classList.add('hidden');
 
   try {
     const res = await fetch('/api/topics', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, keywords })
+      body: JSON.stringify({ title, keywords, colorKey })
     });
     if (!res.ok) throw new Error('Request failed');
     const created = await res.json();
     state.topics.push(created);
-    renderTopics();
+    renderTopicRail();
+    renderTopicsManagerList();
     titleInput.value = '';
     keywordsInput.value = '';
-    toggleAddTopicForm(true);
     showToast(`התחום "${created.title}" נוסף למעקב.`);
   } catch (err) {
     console.error('Failed to create topic:', err);
-    showToast('שגיאה ביצירת התחום.', true);
+    if (errEl) {
+      errEl.textContent = 'שגיאה ביצירת התחום. נסה שוב.';
+      errEl.classList.remove('hidden');
+    }
   }
 }
 
-async function toggleTopic(id) {
+async function setTopicEnabled(id, enabled, checkbox) {
   const topic = state.topics.find((t) => t.id === id);
   if (!topic) return;
-  const nextEnabled = !topic.enabled;
 
   try {
     const res = await fetch(`/api/topics/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: nextEnabled })
+      body: JSON.stringify({ enabled })
     });
     if (!res.ok) throw new Error('Request failed');
-    topic.enabled = nextEnabled;
-    renderTopics();
+    topic.enabled = enabled;
+    renderTopicRail();
+    renderTopicsManagerList();
+    renderEvents();
   } catch (err) {
     console.error('Failed to toggle topic:', err);
+    if (checkbox) checkbox.checked = !enabled;
     showToast('שגיאה בעדכון סטטוס התחום.', true);
   }
 }
@@ -535,7 +712,8 @@ async function deleteTopic(id) {
     if (state.filterTopic === id) {
       state.filterTopic = 'all';
     }
-    renderTopics();
+    renderTopicRail();
+    renderTopicsManagerList();
     renderEvents();
     showToast('התחום הוסר.');
   } catch (err) {
@@ -644,7 +822,8 @@ async function saveEditedTopic() {
     const idx = state.topics.findIndex((t) => t.id === state.editingTopicId);
     if (idx !== -1) state.topics[idx] = updated;
 
-    renderTopics();
+    renderTopicRail();
+    renderTopicsManagerList();
     renderEvents();
     document.getElementById('editTopicDialog').close();
     showToast('התחום עודכן.');
@@ -657,6 +836,14 @@ async function saveEditedTopic() {
 
 // --- Sources Dialog ---
 
+async function refreshSourcesList() {
+  const res = await fetch('/api/sources');
+  if (!res.ok) throw new Error('Failed to load sources');
+  state.sources = await res.json();
+  renderSourcesDialog();
+  updateFooterSourceCount();
+}
+
 async function openSourcesDialog() {
   const dialog = document.getElementById('sourcesDialog');
   const body = document.getElementById('sourcesDialogBody');
@@ -666,11 +853,7 @@ async function openSourcesDialog() {
   dialog.showModal();
 
   try {
-    const res = await fetch('/api/sources');
-    if (!res.ok) throw new Error('Failed to load sources');
-    state.sources = await res.json();
-    renderSourcesDialog();
-    updateFooterSourceCount();
+    await refreshSourcesList();
   } catch (err) {
     console.error('Failed to load sources:', err);
     body.innerHTML = '<div class="sources-loading">לא ניתן לטעון את רשימת המקורות כרגע.</div>';
@@ -693,7 +876,7 @@ function renderSourcesDialog() {
     if (items.length === 0) return '';
     return `
       <div class="sources-group">
-        <h2 class="sources-group-title">${escapeHtml(title)}</h2>
+        <h3 class="sources-group-title">${escapeHtml(title)}</h3>
         ${items
           .map((src) => {
             const safeId = escapeHtml(src.id);
@@ -706,15 +889,13 @@ function renderSourcesDialog() {
             if (!isEnabled) {
               statusClass = 'source-status-off';
               statusLabel = 'מושבת';
-            } else if (health && health.ok === false) {
-              statusClass = 'source-status-err';
-              statusLabel = 'שגיאה';
-            } else if (health && health.status === 'error') {
+            } else if (health && (health.ok === false || health.status === 'error')) {
               statusClass = 'source-status-err';
               statusLabel = 'שגיאה';
             }
 
-            const errTitle = health && health.lastError ? ` title="${escapeHtml(health.lastError)}"` : '';
+            const errText = health ? health.error || health.lastError : '';
+            const errTitle = errText ? ` title="${escapeHtml(errText)}"` : '';
             const typeLabel = src.type === 'telegram' ? 'Telegram' : 'RSS';
 
             return `
@@ -727,8 +908,7 @@ function renderSourcesDialog() {
                   </span>
                 </div>
                 <label class="source-switch">
-                  <span class="visually-hidden">הפעל או השבת את ${safeName}</span>
-                  <input type="checkbox" data-source-id="${safeId}" ${isEnabled ? 'checked' : ''}>
+                  <input type="checkbox" data-source-id="${safeId}" aria-label="הפעל או השבת את ${safeName}" ${isEnabled ? 'checked' : ''}>
                 </label>
               </div>
             `;
@@ -761,6 +941,28 @@ async function handleToggleSource(id, enabled, checkbox) {
     console.error('Failed to toggle source:', err);
     if (checkbox) checkbox.checked = !enabled;
     showToast('לא ניתן לעדכן את המקור כרגע.', true);
+  }
+}
+
+async function handleSourcesPollNow() {
+  const btn = document.getElementById('sourcesPollNowBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/poll-now', { method: 'POST' });
+    if (!res.ok) throw new Error('Poll failed');
+    showToast('סריקת מקורות הופעלה.');
+    window.setTimeout(async () => {
+      try {
+        await refreshSourcesList();
+      } catch (e) {
+        // Ignore refresh error if dialog was closed or offline
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }, 1500);
+  } catch (err) {
+    showToast('שגיאה בהפעלת הסריקה.', true);
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -818,7 +1020,152 @@ async function sendTestPushNotification() {
   }
 }
 
-// --- News Stream Rendering ---
+// --- Share Helper ---
+
+async function shareEvent(eventId) {
+  const evt = state.events.find((e) => e.id === eventId);
+  if (!evt) return;
+
+  const sources = Array.isArray(evt.sources) ? evt.sources : [];
+  const primaryUrl = sources[0] ? safeUrl(sources[0].url) : '';
+  const title = (evt.title || '').trim();
+  const shareUrl = primaryUrl || window.location.href;
+
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, url: shareUrl });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  const copyPayload = primaryUrl ? `${title}\n${primaryUrl}` : title;
+  try {
+    await navigator.clipboard.writeText(copyPayload);
+    showToast('הקישור הועתק לשיתוף.');
+  } catch (err) {
+    showToast('לא ניתן להעתיק את הקישור.', true);
+  }
+}
+
+// --- News Stream Rendering (Editorial Wire Timeline) ---
+
+function renderNewsItemMarkup(evt) {
+  const colorKey = getTopicColorKeyById(evt.topicId);
+  const sources = Array.isArray(evt.sources) ? evt.sources : [];
+  const primarySource = sources[0] || null;
+  const otherSources = sources.slice(1);
+  const primaryUrl = primarySource ? safeUrl(primarySource.url) : '';
+  const exactTime = formatExactTime(evt.firstReportedAt);
+  const relTime = formatRelativeTime(evt.firstReportedAt);
+  const fresh = isFreshEvent(evt.firstReportedAt);
+  const isSaved = state.bookmarks.has(evt.id);
+
+  const safeId = escapeHtml(evt.id);
+  const safeTitle = escapeHtml(evt.title);
+  const safeTopicTitle = escapeHtml(evt.topicTitle || 'מבזק');
+
+  let rawSummary = (evt.summary || '').trim();
+  const rawTitle = (evt.title || '').trim();
+  if (rawSummary && rawTitle) {
+    if (rawSummary === rawTitle) {
+      rawSummary = '';
+    } else if (rawSummary.startsWith(rawTitle)) {
+      const remainder = rawSummary.slice(rawTitle.length).replace(/^[\s.:\-,]+/, '').trim();
+      rawSummary = remainder.length >= 15 ? remainder : '';
+    }
+  }
+  const safeSummary = rawSummary ? escapeHtml(rawSummary) : '';
+
+  const headlineMarkup = primaryUrl
+    ? `<a href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer">${safeTitle}</a>`
+    : safeTitle;
+
+  const firstReportedMarkup = primarySource
+    ? `<span class="first-source">פורסם לראשונה ב-${escapeHtml(primarySource.source)}</span>`
+    : '';
+
+  const otherSourcesMarkup =
+    otherSources.length > 0
+      ? `<div class="also-reported">
+           <span class="also-label">דווח גם ב:</span>
+           ${otherSources
+             .map((s) => {
+               const url = safeUrl(s.url);
+               const name = escapeHtml(s.source);
+               return url
+                 ? `<a class="source-chip" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${name}</a>`
+                 : `<span class="source-chip">${name}</span>`;
+             })
+             .join('')}
+         </div>`
+      : '';
+
+  const sourcesRowMarkup = primarySource
+    ? `<div class="news-sources-row">
+         ${
+           primaryUrl
+             ? `<a class="primary-source-link" href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer">
+                  <span>קרא ב-${escapeHtml(primarySource.source)}</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                    <polyline points="15 3 21 3 21 9"/>
+                    <line x1="10" y1="14" x2="21" y2="3"/>
+                  </svg>
+                </a>`
+             : `<span class="primary-source-link">${escapeHtml(primarySource.source)}</span>`
+         }
+         ${otherSourcesMarkup}
+       </div>`
+    : '';
+
+  return `
+    <article class="news-item" data-event-id="${safeId}">
+      <div class="wire-time-col">
+        <time class="wire-time-exact" datetime="${escapeHtml(evt.firstReportedAt || '')}">${escapeHtml(exactTime || '--:--')}</time>
+        ${relTime ? `<span class="wire-time-rel">${escapeHtml(relTime)}</span>` : ''}
+        ${fresh ? '<span class="fresh-tag">חדש</span>' : ''}
+      </div>
+
+      <div class="wire-content">
+        <div class="wire-meta">
+          <div class="wire-meta-start">
+            <span class="topic-badge topic-color-${colorKey}">${safeTopicTitle}</span>
+            ${firstReportedMarkup}
+          </div>
+
+          <div class="wire-actions">
+            <button type="button" class="wire-action-btn${isSaved ? ' is-saved' : ''}" data-action="toggle-bookmark" data-id="${safeId}" aria-pressed="${isSaved}" aria-label="${isSaved ? 'הסר מהשמורים' : 'שמור מבזק'}" title="${isSaved ? 'הסר מהשמורים' : 'שמור לקריאה מאוחרת'}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="${isSaved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+              </svg>
+            </button>
+            <button type="button" class="wire-action-btn" data-action="share-event" data-id="${safeId}" aria-label="שתף או העתק קישור" title="שתף או העתק">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"/>
+                <circle cx="6" cy="12" r="3"/>
+                <circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+            </button>
+            <button type="button" class="wire-action-btn wire-action-dismiss" data-action="delete-event" data-id="${safeId}" aria-label="הסר מבזק מהפיד" title="הסר מהפיד">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <h3 class="news-headline">${headlineMarkup}</h3>
+        ${safeSummary ? `<p class="news-summary">${safeSummary}</p>` : ''}
+        ${sourcesRowMarkup}
+      </div>
+    </article>
+  `;
+}
 
 function renderEvents() {
   const container = document.getElementById('eventsContainer');
@@ -829,15 +1176,13 @@ function renderEvents() {
   if (state.isLoadingEvents) {
     container.innerHTML = `
       <div class="skeleton-list" aria-label="טוען מבזקים">
-        <div class="skeleton-card">
-          <div class="skeleton-row"><span class="skeleton-pill"></span><span class="skeleton-meta"></span></div>
-          <div class="skeleton-line skeleton-title"></div>
-          <div class="skeleton-line skeleton-body"></div>
+        <div class="skeleton-row-item">
+          <div class="skeleton-time-col"><span class="skeleton-line skeleton-time"></span><span class="skeleton-line skeleton-rel"></span></div>
+          <div class="skeleton-content-col"><span class="skeleton-pill"></span><div class="skeleton-line skeleton-title"></div><div class="skeleton-line skeleton-body"></div></div>
         </div>
-        <div class="skeleton-card">
-          <div class="skeleton-row"><span class="skeleton-pill"></span><span class="skeleton-meta"></span></div>
-          <div class="skeleton-line skeleton-title"></div>
-          <div class="skeleton-line skeleton-body"></div>
+        <div class="skeleton-row-item">
+          <div class="skeleton-time-col"><span class="skeleton-line skeleton-time"></span><span class="skeleton-line skeleton-rel"></span></div>
+          <div class="skeleton-content-col"><span class="skeleton-pill"></span><div class="skeleton-line skeleton-title"></div><div class="skeleton-line skeleton-body"></div></div>
         </div>
       </div>
     `;
@@ -856,9 +1201,12 @@ function renderEvents() {
   }
 
   let filtered = state.events.slice();
+  const isSavedView = state.filterTopic === 'saved';
   const hasActiveFilter = state.filterTopic !== 'all' || state.searchQuery.length > 0;
 
-  if (state.filterTopic !== 'all') {
+  if (isSavedView) {
+    filtered = filtered.filter((e) => state.bookmarks.has(e.id));
+  } else if (state.filterTopic !== 'all') {
     filtered = filtered.filter((e) => e.topicId === state.filterTopic);
   }
 
@@ -878,7 +1226,15 @@ function renderEvents() {
   });
 
   if (filtered.length === 0) {
-    if (hasActiveFilter) {
+    if (isSavedView && !state.searchQuery) {
+      container.innerHTML = `
+        <div class="state-card">
+          <h2 class="state-title">אין עדיין מבזקים שמורים</h2>
+          <p class="state-desc">לחץ על סמל הסימנייה בכל מבזק כדי לשמור אותו לקריאה מאוחרת.</p>
+          <button type="button" class="btn-secondary" data-action="reset-filters">הצג את כל המבזקים</button>
+        </div>
+      `;
+    } else if (hasActiveFilter) {
       container.innerHTML = `
         <div class="state-card">
           <h2 class="state-title">לא נמצאו מבזקים התואמים לסינון</h2>
@@ -898,97 +1254,32 @@ function renderEvents() {
     return;
   }
 
-  container.innerHTML = filtered
-    .map((evt) => {
-      const colorKey = getTopicColorKeyById(evt.topicId);
-      const sources = Array.isArray(evt.sources) ? evt.sources : [];
-      const primarySource = sources[0] || null;
-      const otherSources = sources.slice(1);
-      const primaryUrl = primarySource ? safeUrl(primarySource.url) : '';
-      const exactTime = formatExactTime(evt.firstReportedAt);
-      const relTime = formatRelativeTime(evt.firstReportedAt);
-      const timeLabel = exactTime && relTime ? `${exactTime} · ${relTime}` : relTime || exactTime;
-      const safeId = escapeHtml(evt.id);
-      const safeTitle = escapeHtml(evt.title);
-      const safeTopicTitle = escapeHtml(evt.topicTitle || 'מבזק');
-      let rawSummary = (evt.summary || '').trim();
-      const rawTitle = (evt.title || '').trim();
-      if (rawSummary && rawTitle) {
-        if (rawSummary === rawTitle) {
-          rawSummary = '';
-        } else if (rawSummary.startsWith(rawTitle)) {
-          const remainder = rawSummary.slice(rawTitle.length).replace(/^[\s.:\-,]+/, '').trim();
-          rawSummary = remainder.length >= 15 ? remainder : '';
-        }
-      }
-      const safeSummary = rawSummary ? escapeHtml(rawSummary) : '';
+  // Group events by calendar day in current sort order
+  const groups = [];
+  const groupMap = new Map();
 
-      const headlineMarkup = primaryUrl
-        ? `<a href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer">${safeTitle}</a>`
-        : safeTitle;
+  for (const evt of filtered) {
+    const ts = evt.firstReportedAt || evt.lastUpdatedAt || '';
+    const key = getCalendarDayKey(ts);
+    if (!groupMap.has(key)) {
+      const group = { key, label: formatDayLabel(ts), items: [] };
+      groupMap.set(key, group);
+      groups.push(group);
+    }
+    groupMap.get(key).items.push(evt);
+  }
 
-      const firstReportedMarkup = primarySource
-        ? `<span class="first-source">פורסם לראשונה ב-${escapeHtml(primarySource.source)}</span>`
-        : '';
-
-      const otherSourcesMarkup =
-        otherSources.length > 0
-          ? `<div class="also-reported">
-               <span>דווח גם ב:</span>
-               ${otherSources
-                 .map((s) => {
-                   const url = safeUrl(s.url);
-                   const name = escapeHtml(s.source);
-                   return url
-                     ? `<a class="also-source-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${name}</a>`
-                     : `<span class="also-source-link">${name}</span>`;
-                 })
-                 .join('<span aria-hidden="true">, </span>')}
-             </div>`
-          : '';
-
-      const sourcesRowMarkup = primarySource
-        ? `<div class="news-sources-row">
-             ${
-               primaryUrl
-                 ? `<a class="primary-source-link" href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer">
-                      <span>קרא ב-${escapeHtml(primarySource.source)}</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                        <polyline points="15 3 21 3 21 9"/>
-                        <line x1="10" y1="14" x2="21" y2="3"/>
-                      </svg>
-                    </a>`
-                 : `<span class="primary-source-link">${escapeHtml(primarySource.source)}</span>`
-             }
-             ${otherSourcesMarkup}
-           </div>`
-        : '';
-
-      return `
-        <article class="news-card" data-event-id="${safeId}">
-          <div class="news-card-meta">
-            <div class="news-card-meta-start">
-              <span class="topic-badge topic-color-${colorKey}">${safeTopicTitle}</span>
-              ${firstReportedMarkup}
-            </div>
-            <div class="news-card-meta-end">
-              <time class="news-time" datetime="${escapeHtml(evt.firstReportedAt || '')}">${escapeHtml(timeLabel)}</time>
-              <button type="button" class="card-dismiss-btn" data-action="delete-event" data-id="${safeId}" aria-label="הסר מבזק מהפיד" title="הסר מהפיד">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="18" y1="6" x2="6" y2="18"/>
-                  <line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
-              </button>
-            </div>
+  container.innerHTML = groups
+    .map(
+      (group) => `
+        <section class="day-group" aria-label="${escapeHtml(group.label)}">
+          <h2 class="day-divider"><span>${escapeHtml(group.label)}</span></h2>
+          <div class="day-items">
+            ${group.items.map(renderNewsItemMarkup).join('')}
           </div>
-
-          <h3 class="news-headline">${headlineMarkup}</h3>
-          ${safeSummary ? `<p class="news-summary">${safeSummary}</p>` : ''}
-          ${sourcesRowMarkup}
-        </article>
-      `;
-    })
+        </section>
+      `
+    )
     .join('');
 }
 
@@ -999,6 +1290,10 @@ async function deleteEvent(id) {
     const res = await fetch(`/api/events/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('Delete failed');
     state.events = state.events.filter((e) => e.id !== id);
+    if (state.bookmarks.delete(id)) {
+      saveBookmarks();
+    }
+    renderTopicRail();
     renderEvents();
   } catch (err) {
     console.error('Failed to delete event:', err);
@@ -1023,6 +1318,7 @@ async function clearAllEvents() {
     const res = await fetch('/api/events', { method: 'DELETE' });
     if (!res.ok) throw new Error('Clear failed');
     state.events = [];
+    renderTopicRail();
     renderEvents();
     showToast('הפיד נוקה.');
   } catch (err) {
@@ -1054,7 +1350,8 @@ async function loadTopics() {
     const res = await fetch('/api/topics');
     if (!res.ok) throw new Error('Topics fetch failed');
     state.topics = await res.json();
-    renderTopics();
+    renderTopicRail();
+    renderTopicsManagerList();
   } catch (err) {
     console.error('Failed to load topics:', err);
   }
@@ -1070,6 +1367,7 @@ async function loadEvents() {
     if (!res.ok) throw new Error('שרת החדשות החזיר שגיאה.');
     state.events = await res.json();
     state.isLoadingEvents = false;
+    renderTopicRail();
     renderEvents();
   } catch (err) {
     console.error('Failed to load events:', err);
@@ -1129,9 +1427,14 @@ function connectSSE() {
         const exists = state.events.some((ev) => ev.id === data.id);
         if (!exists) {
           state.events.unshift(data);
+          if (window.scrollY > 220) {
+            state.pendingNewCount += 1;
+            renderNewArrivalsPill();
+          }
         }
         state.eventsError = null;
         state.isLoadingEvents = false;
+        renderTopicRail();
         renderEvents();
         playChime();
 
@@ -1150,9 +1453,12 @@ function connectSSE() {
         }
       } else if (type === 'CLUSTER_DELETED' && data && data.id) {
         state.events = state.events.filter((ev) => ev.id !== data.id);
+        renderTopicRail();
         renderEvents();
       } else if (type === 'ALL_CLEARED') {
         state.events = [];
+        dismissNewArrivalsPill();
+        renderTopicRail();
         renderEvents();
       } else if (type === 'STATUS_UPDATE' && data) {
         state.isScanning = Boolean(data.isScanning);
@@ -1175,6 +1481,56 @@ function connectSSE() {
   };
 }
 
+// --- Keyboard Shortcuts ---
+
+function initKeyboardShortcuts() {
+  const searchInput = document.getElementById('searchInput');
+  const clearSearchBtn = document.getElementById('clearSearchBtn');
+  const kbdHint = document.getElementById('searchShortcutHint');
+
+  document.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const active = document.activeElement;
+    const isEditable =
+      active &&
+      (active.tagName === 'INPUT' ||
+        active.tagName === 'TEXTAREA' ||
+        active.tagName === 'SELECT' ||
+        active.isContentEditable);
+
+    if (isEditable) {
+      if (e.key === 'Escape' && active === searchInput) {
+        if (searchInput.value.length > 0) {
+          searchInput.value = '';
+          state.searchQuery = '';
+          if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
+          if (kbdHint) kbdHint.classList.remove('hidden');
+          renderEvents();
+        } else {
+          searchInput.blur();
+        }
+      }
+      return;
+    }
+
+    if (e.key === '/') {
+      e.preventDefault();
+      if (searchInput) {
+        searchInput.focus();
+        searchInput.select();
+      }
+    } else if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      triggerManualPoll();
+    } else if (e.key === 't' || e.key === 'T') {
+      e.preventDefault();
+      toggleTheme();
+    }
+  });
+}
+
 // --- Event Listeners Wiring ---
 
 function bindEventListeners() {
@@ -1185,52 +1541,67 @@ function bindEventListeners() {
   document.getElementById('mobileBtn').addEventListener('click', openMobileDialog);
   document.getElementById('pollBtn').addEventListener('click', triggerManualPoll);
 
-  document.getElementById('toggleTopicFormBtn').addEventListener('click', () => toggleAddTopicForm());
-  document.getElementById('cancelAddTopicBtn').addEventListener('click', () => toggleAddTopicForm(true));
-  document.getElementById('addTopicForm').addEventListener('submit', handleCreateTopic);
-
-  document.getElementById('topicsContainer').addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-action]');
-    if (!btn) return;
-    const action = btn.dataset.action;
-    const id = btn.dataset.id;
-    if (action === 'toggle-topic') toggleTopic(id);
-    else if (action === 'edit-topic') openEditTopicDialog(id);
-    else if (action === 'delete-topic') deleteTopic(id);
+  document.getElementById('manageTopicsBtn').addEventListener('click', openTopicsDialog);
+  document.getElementById('sortToggleBtn').addEventListener('click', () => {
+    state.sortOrder = state.sortOrder === 'desc' ? 'asc' : 'desc';
+    updateSortButtonUI();
+    renderEvents();
   });
+  document.getElementById('clearFeedBtn').addEventListener('click', clearAllEvents);
 
-  document.getElementById('filterTopicSelect').addEventListener('change', (e) => {
-    state.filterTopic = e.target.value;
+  document.getElementById('topicFilterRail').addEventListener('click', (e) => {
+    const pill = e.target.closest('button[data-filter-topic]');
+    if (!pill) return;
+    state.filterTopic = pill.dataset.filterTopic;
+    renderTopicRail();
     renderEvents();
   });
 
-  document.getElementById('sortOrderSelect').addEventListener('change', (e) => {
-    state.sortOrder = e.target.value;
-    renderEvents();
+  document.getElementById('newArrivalsBtn').addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    dismissNewArrivalsPill();
   });
 
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (window.scrollY < 100 && state.pendingNewCount > 0) {
+        dismissNewArrivalsPill();
+      }
+    },
+    { passive: true }
+  );
+
+  // Masthead search
   const searchInput = document.getElementById('searchInput');
   const clearSearchBtn = document.getElementById('clearSearchBtn');
+  const kbdHint = document.getElementById('searchShortcutHint');
   searchInput.addEventListener('input', (e) => {
     state.searchQuery = e.target.value.trim();
-    clearSearchBtn.classList.toggle('hidden', state.searchQuery.length === 0);
+    const hasQuery = state.searchQuery.length > 0;
+    clearSearchBtn.classList.toggle('hidden', !hasQuery);
+    if (kbdHint) kbdHint.classList.toggle('hidden', hasQuery);
     renderEvents();
   });
   clearSearchBtn.addEventListener('click', () => {
     searchInput.value = '';
     state.searchQuery = '';
     clearSearchBtn.classList.add('hidden');
+    if (kbdHint) kbdHint.classList.remove('hidden');
     searchInput.focus();
     renderEvents();
   });
 
-  document.getElementById('clearFeedBtn').addEventListener('click', clearAllEvents);
-
+  // Feed item actions
   document.getElementById('eventsContainer').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
-    if (action === 'delete-event') {
+    if (action === 'toggle-bookmark') {
+      toggleBookmark(btn.dataset.id);
+    } else if (action === 'share-event') {
+      shareEvent(btn.dataset.id);
+    } else if (action === 'delete-event') {
       deleteEvent(btn.dataset.id);
     } else if (action === 'retry-events') {
       loadEvents();
@@ -1239,11 +1610,28 @@ function bindEventListeners() {
     } else if (action === 'reset-filters') {
       state.filterTopic = 'all';
       state.searchQuery = '';
-      document.getElementById('filterTopicSelect').value = 'all';
       searchInput.value = '';
       clearSearchBtn.classList.add('hidden');
+      if (kbdHint) kbdHint.classList.remove('hidden');
+      renderTopicRail();
       renderEvents();
     }
+  });
+
+  // Topics Manager Dialog controls
+  document.getElementById('addTopicForm').addEventListener('submit', handleCreateTopic);
+  document.getElementById('topicsManagerList').addEventListener('change', (e) => {
+    const checkbox = e.target.closest('input[type="checkbox"][data-topic-toggle]');
+    if (!checkbox) return;
+    setTopicEnabled(checkbox.dataset.topicToggle, checkbox.checked, checkbox);
+  });
+  document.getElementById('topicsManagerList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = btn.dataset.id;
+    if (action === 'edit-topic') openEditTopicDialog(id);
+    else if (action === 'delete-topic') deleteTopic(id);
   });
 
   // Edit Topic Dialog controls
@@ -1272,6 +1660,7 @@ function bindEventListeners() {
     if (!checkbox) return;
     handleToggleSource(checkbox.dataset.sourceId, checkbox.checked, checkbox);
   });
+  document.getElementById('sourcesPollNowBtn').addEventListener('click', handleSourcesPollNow);
 
   // Mobile Dialog controls
   document.getElementById('copyMobileUrlBtn').addEventListener('click', copyMobileUrl);
@@ -1281,9 +1670,12 @@ function bindEventListeners() {
 // --- Bootstrap ---
 
 document.addEventListener('DOMContentLoaded', () => {
+  loadBookmarks();
   applyTheme(getCurrentTheme(), false);
+  updateSortButtonUI();
   initDialogFallbacks();
   bindEventListeners();
+  initKeyboardShortcuts();
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
@@ -1302,6 +1694,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateNotifyButtonUI(Notification.permission);
   }
 
+  renderTopicRail();
   loadTopics();
   loadEvents();
   loadInitialMeta();
